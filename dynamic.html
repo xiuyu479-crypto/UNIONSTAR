@@ -6,7 +6,7 @@
 <title>动态监控 - TMS 任务面板</title>
 <style>
 body{font-family:Arial,Helvetica,sans-serif;background:#f5f7fb;margin:0;color:#222}
-.header{padding:14px;text-align:center;background:linear-gradient(90deg,var(--c-primary),var(--c-primary));color:white}
+.header{display:none}
 .container{max-width:1100px;margin:18px auto;padding:12px}
 .card{background:#fff;border-radius:8px;padding:12px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,0.06)}
 .customerHeader{display:flex;justify-content:space-between;align-items:center;cursor:pointer}
@@ -74,9 +74,15 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f5f7fb;margin:0;color:#2
 TMS.session.requireLogin();
 </script>
 
-<div style="position:fixed;top:15px;left:15px;z-index:999;">
-  <button onclick="window.location.href='index.html'">返回主页面</button>
-  <button id="btnTimeliness" style="display:none" onclick="window.location.href='timeliness.html'">时效统计</button>
+<div class="topbar">
+  <div>
+    <h2 id="headerTitle" style="margin:0;font-size:17px;font-weight:600;color:var(--c-text)">动态监控</h2>
+    <div id="headerSub" style="font-size:12px;color:var(--c-text-muted);margin-top:1px">按客户分组，实时监控车辆状态与计时</div>
+  </div>
+  <div id="topbarActions" style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <button class="btn" onclick="window.location.href='index.html'">返回主页面</button>
+    <button class="btn" id="btnTimeliness" style="display:none" onclick="window.location.href='timeliness.html'">时效统计</button>
+  </div>
 </div>
 <script>
 // 时效统计为管理员视角（司机/车辆考核），员工与访客不显示入口
@@ -85,8 +91,6 @@ if (TMS.session.isAdmin()) {
   if (tlBtn) tlBtn.style.display = 'inline-block';
 }
 </script>
-
-<div class="header"><h2 id="headerTitle">动态监控</h2><div id="headerSub" style="font-size:13px">按客户分组，实时监控车辆状态与计时</div></div>
 <div class="container" id="app">
   <div id="loading" class="card">正在连接 Firebase 并加载订单...</div>
   <div id="customers"></div>
@@ -208,13 +212,13 @@ document.getElementById('btnCloseIssue').textContent = trans('关闭', 'Close');
 
 // add lang switch button
 const switchBtn = document.createElement('button');
+switchBtn.className = 'btn';
 switchBtn.textContent = lang === 'en' ? '切换到中文' : 'Switch to English';
-switchBtn.style.marginLeft = '10px';
 switchBtn.onclick = () => {
   localStorage.setItem('tms_lang', lang === 'en' ? 'zh' : 'en');
   location.reload();
 };
-document.querySelector('div[style="position:fixed;top:15px;left:15px;z-index:999;"]').appendChild(switchBtn);
+document.getElementById('topbarActions').appendChild(switchBtn);
 
 // fetch and render
 const ordersRef = ref(db, ORDERS_PATH);
