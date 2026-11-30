@@ -22,163 +22,380 @@
         }
 
         body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); min-height: 100vh; color: #333; }
-        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
-        .card { background: var(--glass); backdrop-filter: blur(10px); border-radius: 16px; padding: 25px; box-shadow: 0 4px 20px rgba(31, 38, 135, 0.08); margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.6); }
+        .container { max-width: 1100px; margin: 0 auto; padding: 18px 16px 44px; }
+        .card { background: var(--glass); backdrop-filter: blur(10px); border-radius: 16px; padding: 22px; box-shadow: 0 4px 20px rgba(31, 38, 135, 0.08); margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.6); }
 
-        .nav-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        .nav-title { color: var(--primary); font-weight: 800; font-size: 20px; cursor: pointer; }
-        .view-tabs { display: flex; gap: 8px; background: rgba(0,0,0,0.05); padding: 4px; border-radius: 12px; }
-        .tab { padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; color: #666; transition: 0.3s; border: none; background: transparent; }
-        .tab.active { background: white; color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        /* 页签条 */
+        .tabs-bar { position: sticky; top: 60px; z-index: 150; display: flex; gap: 4px; overflow-x: auto; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); padding: 6px; border-radius: 12px; border: 1px solid var(--c-border); margin-bottom: 16px; box-shadow: var(--sh-1); }
+        .tabs-bar .tab { flex: none; }
+        .tabs-bar .tab .bi { margin-right: 4px; }
 
-        .punch-area { text-align: center; padding: 30px 0; }
-        .circle-btn { width: 150px; height: 150px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.5); background: linear-gradient(145deg, #ffffff, #f0f0f0); color: var(--primary); font-size: 18px; font-weight: 800; box-shadow: 5px 5px 15px rgba(30,99,216,0.15), -5px -5px 15px #ffffff; cursor: pointer; margin: 15px auto; transition: 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .circle-btn:active { transform: scale(0.95); }
-        .loc-info { font-size: 12px; color: #666; margin-top: 15px; background: rgba(255,255,255,0.5); padding: 8px; border-radius: 20px; display: inline-block;}
+        /* 打卡区 */
+        .punch-head { text-align: center; padding: 4px 0 2px; }
+        #greeting { font-weight: 700; font-size: 20px; color: var(--c-text); display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+        #currentDate { color: var(--c-text-muted); font-size: 13px; margin-top: 3px; }
+        #currentTime { font-size: 38px; font-weight: 800; color: var(--c-primary); letter-spacing: 1px; font-variant-numeric: tabular-nums; margin: 4px 0 16px; }
+        .rule-box { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 11px 14px; background: var(--c-primary-soft); border: 1px solid var(--c-primary-soft-border); border-radius: 10px; font-size: 13px; color: var(--c-text-body); margin-bottom: 12px; }
+        .rule-box b { color: var(--c-primary); }
+        .rule-box .bi { color: var(--c-primary); margin-right: 3px; }
+        .my-today { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; align-items: center; padding: 10px 14px; background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: 10px; font-size: 13px; margin-bottom: 6px; min-height: 22px; }
+        .punch-btns { display: flex; justify-content: center; gap: 22px; margin: 18px 0 6px; }
+        .punch-btns .circle-btn { width: 140px; height: 140px; border: 1px solid var(--c-border); border-radius: 50%; background: linear-gradient(145deg, #ffffff, #f2f5fb); color: var(--c-primary); font-size: 16px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 8px 20px rgba(30,99,216,.12); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+        .punch-btns .circle-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(30,99,216,.18); }
+        .punch-btns .circle-btn:active { transform: scale(.97); }
+        .punch-btns .circle-btn small { font-size: 11px; font-weight: 600; color: var(--c-text-muted); letter-spacing: .5px; }
+        .loc-info { text-align: center; font-size: 12px; color: var(--c-text-muted); margin-top: 12px; }
+        .punch-foot { margin-top: 14px; text-align: center; font-size: 12px; color: var(--c-text-faint); }
 
-        .table-w { overflow-x: auto; margin-top: 15px; border-radius: 10px; border: 1px solid #eee; }
-        table { width: 100%; border-collapse: collapse; background: white; }
-        th { background: #f1f3f9; padding: 12px; text-align: left; font-size: 13px; color: #555; border-bottom: 2px solid #e1e4e8; }
-        td { padding: 12px; border-bottom: 1px solid #eee; font-size: 13px; }
-        tr.row-warning { background-color: #fffbe6 !important; }
-        
-        .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; padding: 10px; background: var(--gray-light); border-radius: 8px; }
-        .input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ddd; box-sizing: border-box; }
-        .btn-primary { width: 100%; padding: 14px; background: var(--primary-light); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        /* 视图头部 / 统计块 */
+        .view-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+        .view-title { font-size: 18px; margin: 0 0 2px; font-weight: 700; color: var(--c-text); }
+        .view-sub { font-size: 12px; color: var(--c-text-muted); }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .stat { background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: 10px; padding: 10px 12px; }
+        .stat .k { font-size: 12px; color: var(--c-text-muted); line-height: 1.4; }
+        .stat .v { font-size: 22px; font-weight: 700; color: var(--c-text); line-height: 1.3; font-variant-numeric: tabular-nums; }
+        .stat .v small { font-size: 12px; font-weight: 500; color: var(--c-text-muted); margin-left: 2px; }
 
-        .status-pill { padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
-        .sp-norm { background: #e3f2fd; color: var(--primary); }
-        .sp-warn { background: #fff3e0; color: var(--c-warning); }
+        /* 筛选条 */
+        .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; padding: 10px; background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: 10px; }
+        .filter-bar input, .filter-bar select { width: auto; }
+        .filter-bar input[type="date"] { width: 152px; }
+        .filter-bar .fl { font-size: 12px; color: var(--c-text-muted); margin-left: 2px; }
 
-        .qr-pop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(5px); }
-        
+        /* 表格 */
+        .table-w { overflow-x: auto; border-radius: 10px; border: 1px solid var(--c-border); }
+        .table-w table { width: 100%; border-collapse: collapse; background: #fff; min-width: 620px; }
+        .table-w th { background: var(--c-surface-2); padding: 11px 12px; text-align: left; font-size: 12px; color: var(--c-text-muted); border-bottom: 1px solid var(--c-border); white-space: nowrap; font-weight: 600; }
+        .table-w td { padding: 10px 12px; border-bottom: 1px solid var(--c-divider); font-size: 13px; vertical-align: middle; }
+        .table-w tbody tr:last-child td { border-bottom: none; }
+        .table-w tr.row-warning { background-color: #fffbe6 !important; }
+        .table-w tr.row-muted { color: var(--c-text-muted); }
+        .table-w td .sub { font-size: 11px; color: var(--c-text-faint); margin-top: 1px; }
+        .table-w .empty { text-align: center; color: var(--c-text-muted); padding: 30px 0 !important; }
+        .nowrap { white-space: nowrap; }
+        .tag.tag-neutral { background: #f2f4f7; color: var(--c-text-muted); border-color: var(--c-border); }
+        .rate { display: inline-block; width: 54px; height: 6px; background: #eef1f5; border-radius: 3px; overflow: hidden; margin-right: 6px; vertical-align: middle; }
+        .rate > span { display: block; height: 100%; background: var(--c-primary); border-radius: 3px; }
+        .rate.hi > span { background: var(--c-success); }
+        .rate.mid > span { background: var(--c-primary); }
+        .rate.low > span { background: var(--c-warning); }
+        .rate.bad > span { background: var(--c-danger); }
+
+        /* 管理员 */
+        .admin-sec { border: 1px solid var(--c-border); border-radius: 12px; padding: 16px; margin-bottom: 16px; background: var(--c-surface); }
+        .sec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .sec-head b { font-size: 15px; color: var(--c-text); }
+        .sec-head .ui-muted { font-size: 12px; margin-top: 2px; }
+        .def-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; align-items: end; }
+        .def-grid > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .def-grid input[type="time"], .def-grid input[type="number"] { width: 100%; }
+        @media (min-width: 760px) {
+            .def-grid .days-cell { grid-column: span 2; }
+        }
+        .sched-table td { padding: 8px 10px; }
+        .sched-table input[type="time"] { width: 104px; }
+        .sched-table input[type="number"] { width: 62px; }
+        .days { display: flex; gap: 3px; flex-wrap: wrap; }
+        .dchip { position: relative; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border: 1px solid var(--c-border-strong); border-radius: 6px; font-size: 11px; color: var(--c-text-muted); background: #fff; cursor: pointer; user-select: none; }
+        .dchip input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .dchip.on { background: var(--c-primary-soft); border-color: var(--c-primary); color: var(--c-primary); font-weight: 700; }
+        .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+        /* 提示条 */
+        .tms-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: #101828; color: #fff; font-size: 13px; padding: 10px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: all .2s ease; z-index: 9999; max-width: 90vw; box-shadow: var(--sh-3); }
+        .tms-toast.show { opacity: 1; transform: translate(-50%, 0); }
+        .tms-toast.err { background: var(--c-danger); }
+
+        /* 二维码弹层 */
+        .qr-pop { position: fixed; inset: 0; background: rgba(16,24,40,.5); display: none; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(5px); padding: 20px; }
+        .qr-pop .qr-card { background: #fff; padding: 26px; border-radius: 18px; text-align: center; box-shadow: var(--sh-3); }
+        .qr-pop #qrcode { display: flex; justify-content: center; margin: 16px 0; }
+
+        @media (max-width: 640px) {
+            .container { padding: 12px 10px 32px; }
+            .punch-btns .circle-btn { width: 120px; height: 120px; font-size: 15px; }
+            #currentTime { font-size: 32px; }
+            .stat-grid { grid-template-columns: repeat(2, 1fr); }
+            .tabs-bar { top: 56px; }
+            .card { padding: 16px; }
+        }
+
         @media print {
-            .no-print, .nav-header, .circle-btn, .qr-pop, .view-tabs, button, .loc-info, .filter-bar { display: none !important; }
-            .card { box-shadow: none; border: none; }
-            #view-today { display: block !important; }
+            .appbar, .tabs-bar, .no-print, .qr-pop, .tms-toast, .filter-bar, .actions { display: none !important; }
+            body { background: #fff !important; }
+            .container { max-width: none; padding: 0; }
+            .container > .card { display: none !important; box-shadow: none !important; border: none !important; }
+            body[data-print="report"] #view-report,
+            body[data-print="today"] #view-today,
+            body[data-print="history"] #view-history { display: block !important; }
+            .table-w { overflow: visible; border: 1px solid #ddd; }
+            .table-w table { min-width: 0; }
+            .table-w th, .table-w td { padding: 6px 8px; font-size: 11px; }
+            .stat-grid { grid-template-columns: repeat(4, 1fr); }
+            .stat { border: 1px solid #ddd; }
         }
     </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="assets/css/theme.css">
-<script src="assets/js/tms-core.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="assets/css/theme.css">
+    <script src="assets/js/tms-core.js"></script>
 </head>
 <body>
 
-<div class="container">
-    <div class="nav-header">
-        <div class="nav-title" onclick="location.reload()">TMS ATTENDANCE</div>
-        <div class="view-tabs" id="managerTabs" style="display:none;">
-            <button class="tab active" onclick="switchView('today')">今日 (Today)</button>
-            <button class="tab" onclick="switchView('history')">历史 (History)</button>
-            <button id="adminTab" class="tab" style="display:none;" onclick="switchView('admin')">管理 (Admin)</button>
+<header class="appbar">
+    <div class="appbar-left">
+        <span class="appbar-logo"><i class="bi bi-geo-alt"></i></span>
+        <div>
+            <div class="appbar-title">考勤管理 <span class="ui-faint" style="font-size:12px;font-weight:400;">Attendance</span></div>
+            <div class="appbar-sub" id="headSub">GPS 打卡 · 考勤规则 · 考勤报表</div>
         </div>
+    </div>
+    <div class="appbar-right">
+        <button class="btn btn-outline" onclick="location.href='index.html'"><i class="bi bi-arrow-left"></i> 返回</button>
+    </div>
+</header>
+
+<main class="container">
+    <div class="tabs-bar no-print" id="managerTabs" style="display:none;">
+        <button class="tab" data-view="punch" id="tabPunch" style="display:none;" onclick="switchView('punch')"><i class="bi bi-fingerprint"></i>我的打卡</button>
+        <button class="tab" data-view="today" onclick="switchView('today')"><i class="bi bi-calendar-check"></i>今日</button>
+        <button class="tab" data-view="history" onclick="switchView('history')"><i class="bi bi-clock-history"></i>历史</button>
+        <button class="tab" data-view="report" onclick="switchView('report')"><i class="bi bi-clipboard-data"></i>考勤报表</button>
+        <button class="tab" data-view="admin" id="adminTab" style="display:none;" onclick="switchView('admin')"><i class="bi bi-gear"></i>管理</button>
     </div>
 
     <div id="view-blocked" class="card">
-        <div class="gatekeeper" style="text-align:center; padding:50px 0;">
-            <div style="font-size:60px;"><i class="bi bi-shield-check"></i></div>
-            <h2>访问受限 / Access Restricted</h2>
-            <p>请使用现场二维码扫描进入考勤。</p>
+        <div style="text-align:center; padding:46px 0;">
+            <div style="font-size:56px; color:var(--c-primary);"><i class="bi bi-shield-check"></i></div>
+            <h2 style="margin:14px 0 6px;">访问受限 / Access Restricted</h2>
+            <p class="ui-muted" style="margin:0;">请使用现场二维码扫描进入考勤。<br>Please scan the on-site QR code to access attendance.</p>
         </div>
     </div>
 
     <div id="view-register" class="card" style="display:none;">
-        <h2 style="text-align:center; color:var(--primary)">员工绑定 / Activation</h2>
-        <div style="margin-bottom:15px;">
-            <label style="font-size:13px; font-weight:600;">姓名 Name</label>
-            <input type="text" id="regName" class="input" placeholder="请输入真实姓名">
+        <h2 style="text-align:center; margin-top:0;">员工绑定 / Activation</h2>
+        <p class="ui-muted" style="text-align:center; font-size:13px; margin-top:0;">绑定后，打卡将按管理员为您设置的考勤时间判定。</p>
+        <div style="max-width:420px; margin:0 auto;">
+            <div style="margin-bottom:14px;">
+                <label style="font-size:13px; font-weight:600;">姓名 Name</label>
+                <input type="text" id="regName" class="input" placeholder="请输入真实姓名" style="width:100%;">
+            </div>
+            <div style="margin-bottom:14px;">
+                <label style="font-size:13px; font-weight:600;">工号 Employee ID</label>
+                <input type="text" id="regID" class="input" placeholder="例如: DRV001" style="width:100%;">
+            </div>
+            <div style="margin-bottom:18px;">
+                <label style="font-size:13px; font-weight:600;">部门 Department</label>
+                <select id="regDept" class="input" style="width:100%;">
+                    <option value="Fleet">车队 Fleet</option>
+                    <option value="Warehouse">仓库 Warehouse</option>
+                    <option value="Office">办公室 Office</option>
+                    <option value="Workshop">维修车间 Workshop</option>
+                </select>
+            </div>
+            <button class="btn" style="width:100%; height:42px;" onclick="handleRegister()">确认绑定 (Confirm)</button>
         </div>
-        <div style="margin-bottom:15px;">
-            <label style="font-size:13px; font-weight:600;">工号 Employee ID</label>
-            <input type="text" id="regID" class="input" placeholder="例如: DRV001">
-        </div>
-        <div style="margin-bottom:15px;">
-            <label style="font-size:13px; font-weight:600;">部门 Department</label>
-            <select id="regDept" class="input">
-                <option value="Fleet">车队 Fleet</option>
-                <option value="Warehouse">仓库 Warehouse</option>
-                <option value="Office">办公室 Office</option>
-                <option value="Workshop">维修车间 Workshop</option>
-            </select>
-        </div>
-        <button class="btn-primary" onclick="handleRegister()">确认绑定 (Confirm)</button>
     </div>
 
     <div id="view-punch" class="card" style="display:none;">
-        <div class="punch-area">
-            <div id="greeting" style="font-weight:bold; font-size:18px;">Hello</div>
-            <div id="currentDate" style="color:#888;"></div>
-            <div id="currentTime" style="font-size:32px; font-weight:800; color:var(--primary); margin:10px 0;">00:00:00</div>
-            <div style="display:flex; justify-content: center; gap: 20px;">
-                <button class="circle-btn" onclick="doPunch('IN')">上班<br><small>CLOCK IN</small></button>
-                <button class="circle-btn" style="color:var(--primary-light)" onclick="doPunch('OUT')">下班<br><small>CLOCK OUT</small></button>
-            </div>
-            <div class="loc-info" id="locStatus"><i class="bi bi-broadcast-pin"></i> 定位中... / Locating...</div>
+        <div class="punch-head">
+            <div id="greeting">Hello</div>
+            <div id="currentDate"></div>
+            <div id="currentTime">00:00:00</div>
         </div>
+        <div class="rule-box" id="myRule"></div>
+        <div class="my-today" id="myToday"></div>
+        <div class="punch-btns">
+            <button class="circle-btn" onclick="doPunch('IN')">上班<br><small>CLOCK IN</small></button>
+            <button class="circle-btn" onclick="doPunch('OUT')">下班<br><small>CLOCK OUT</small></button>
+        </div>
+        <div class="loc-info" id="locStatus"><i class="bi bi-broadcast-pin"></i> 定位中... / Locating...</div>
+        <div class="punch-foot">考勤时间由管理员设置；如与您的实际班次不符，请联系管理员调整。</div>
     </div>
 
     <div id="view-today" class="card" style="display:none;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-            <h3 style="margin:0;">今日实时考勤</h3>
-            <div class="no-print">
-                <button onclick="window.print()" style="padding:8px 12px; cursor:pointer;"><i class="bi bi-printer"></i> 打印/PDF</button>
-                <button onclick="showQR()" style="padding:8px 12px; cursor:pointer; background:var(--primary-light); color:white; border:none; border-radius:4px;"><i class="bi bi-phone"></i> 入口二维码</button>
+        <div class="view-head">
+            <div>
+                <h2 class="view-title">今日实时考勤</h2>
+                <div class="view-sub" id="todaySub">—</div>
+            </div>
+            <div class="actions no-print">
+                <button class="btn btn-outline" onclick="refreshToday()"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+                <button class="btn btn-outline" onclick="printView('today')"><i class="bi bi-printer"></i> 打印</button>
+                <button class="btn" onclick="showQR()"><i class="bi bi-phone"></i> 入口二维码</button>
             </div>
         </div>
+        <div class="stat-grid" id="todayStats"></div>
         <div class="table-w">
             <table>
                 <thead>
-                    <tr><th>姓名 Name</th><th>部门 Dept</th><th>上班 In</th><th>下班 Out</th><th>状态</th></tr>
+                    <tr><th>员工</th><th>部门</th><th>考勤规则</th><th>上班</th><th>下班</th><th>状态</th><th>备注</th></tr>
                 </thead>
-                <tbody id="todayTableBody"></tbody>
+                <tbody id="todayBody"></tbody>
             </table>
         </div>
     </div>
 
     <div id="view-history" class="card" style="display:none;">
-        <h3>历史记录查询</h3>
-        <div class="filter-bar">
-            <input type="text" id="histSearchName" placeholder="搜索姓名">
-            <input type="date" id="histStartDate">
-            <input type="date" id="histEndDate">
-            <button onclick="applyHistoryFilter()">筛选</button>
-            <button onclick="resetHistoryFilter()" style="background:#eee; color:#333; border:1px solid #ccc;">重置</button>
-            <button onclick="exportFilteredHistory()" style="background:var(--success); color:white; border:none; padding:8px 15px; cursor:pointer; border-radius:6px;"><i class="bi bi-box-arrow-in-down"></i> 导出 Excel</button>
+        <div class="view-head">
+            <div>
+                <h2 class="view-title">历史考勤记录</h2>
+                <div class="view-sub" id="histSub">按员工自己的考勤规则判定迟到 / 早退</div>
+            </div>
+            <div class="actions no-print">
+                <button class="btn" onclick="exportFilteredHistory()"><i class="bi bi-box-arrow-in-down"></i> 导出 Excel</button>
+            </div>
         </div>
+        <div class="filter-bar">
+            <input type="text" id="histSearchName" placeholder="搜索姓名 / 工号" style="width:150px;">
+            <select id="histDept"><option value="">全部部门</option></select>
+            <input type="date" id="histStartDate">
+            <span class="fl">至</span>
+            <input type="date" id="histEndDate">
+            <button class="btn btn-sm" onclick="applyHistoryFilter()">筛选</button>
+            <button class="btn btn-outline btn-sm" onclick="resetHistoryFilter()">重置</button>
+            <button class="btn btn-outline btn-sm" onclick="setQuickRange('hist','month')">本月</button>
+            <button class="btn btn-outline btn-sm" onclick="setQuickRange('hist','last')">上月</button>
+        </div>
+        <div class="view-sub" id="histCount" style="margin-bottom:6px;"></div>
         <div class="table-w">
             <table>
                 <thead>
-                    <tr><th>日期 Date</th><th>姓名 Name</th><th>部门</th><th>上班</th><th>下班</th><th>备注</th></tr>
+                    <tr><th>日期</th><th>员工</th><th>部门</th><th>考勤规则</th><th>上班</th><th>下班</th><th>迟到 / 早退</th><th>工时</th><th>状态</th></tr>
                 </thead>
                 <tbody id="historyBody"></tbody>
             </table>
         </div>
     </div>
 
-    <div id="view-admin" class="card" style="display:none;">
-        <h3>设备指纹管理</h3>
+    <div id="view-report" class="card" style="display:none;">
+        <div class="view-head">
+            <div>
+                <h2 class="view-title">考勤报表</h2>
+                <div class="view-sub" id="repSub">统计区间内的出勤率、迟到 / 早退、缺勤等</div>
+            </div>
+            <div class="actions no-print">
+                <button class="btn btn-outline" onclick="runReport(true)"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+                <button class="btn btn-outline" onclick="printView('report')"><i class="bi bi-printer"></i> 打印</button>
+                <button class="btn" onclick="exportReport()"><i class="bi bi-box-arrow-in-down"></i> 导出 Excel</button>
+            </div>
+        </div>
+        <div class="filter-bar">
+            <span class="fl">开始</span>
+            <input type="date" id="repStart">
+            <span class="fl">至</span>
+            <input type="date" id="repEnd">
+            <select id="repDept"><option value="">全部部门</option></select>
+            <input type="text" id="repName" placeholder="姓名 / 工号" style="width:130px;">
+            <button class="btn btn-sm" onclick="runReport(false)">生成报表</button>
+            <button class="btn btn-outline btn-sm" onclick="setQuickRange('rep','month')">本月</button>
+            <button class="btn btn-outline btn-sm" onclick="setQuickRange('rep','last')">上月</button>
+        </div>
+        <div class="stat-grid" id="repStats"></div>
         <div class="table-w">
             <table>
                 <thead>
-                    <tr><th>姓名</th><th>工号</th><th>指纹 ID</th><th>操作</th></tr>
+                    <tr>
+                        <th>员工</th><th>部门</th><th>考勤规则</th>
+                        <th>应出勤</th><th>实出勤</th><th>缺勤</th><th>出勤率</th>
+                        <th>迟到<br>(次)</th><th>迟到<br>(分钟)</th>
+                        <th>早退<br>(次)</th><th>早退<br>(分钟)</th>
+                        <th>缺卡</th><th>工时<br>(小时)</th>
+                    </tr>
                 </thead>
-                <tbody id="deviceTableBody"></tbody>
+                <tbody id="repBody"></tbody>
+                <tfoot id="repFoot"></tfoot>
             </table>
         </div>
+        <div style="margin-top:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-outline no-print" id="repDetailBtn" onclick="toggleReportDetail()"><i class="bi bi-chevron-down"></i> 展开明细</button>
+            <span class="view-sub" id="repCount"></span>
+        </div>
+        <div id="repDetailWrap" style="display:none; margin-top:10px;">
+            <div class="table-w">
+                <table>
+                    <thead>
+                        <tr><th>日期</th><th>员工</th><th>部门</th><th>班次</th><th>上班</th><th>下班</th><th>状态</th><th>迟到(分)</th><th>早退(分)</th><th>工时</th></tr>
+                    </thead>
+                    <tbody id="repDetailBody"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
-</div>
+
+    <div id="view-admin" class="card" style="display:none;">
+        <div class="view-head">
+            <div>
+                <h2 class="view-title">管理员设置</h2>
+                <div class="view-sub">考勤时间规则仅管理员可修改，保存后立即生效</div>
+            </div>
+        </div>
+
+        <div class="admin-sec">
+            <div class="sec-head">
+                <div>
+                    <b>默认考勤规则</b>
+                    <div class="ui-muted">未单独设置的员工（含新注册员工）使用此规则</div>
+                </div>
+                <button class="btn btn-sm" onclick="saveDefaultSchedule(this)"><i class="bi bi-save"></i> 保存默认规则</button>
+            </div>
+            <div class="def-grid">
+                <div><label>上班时间</label><input type="time" id="defStart" value="08:30"></div>
+                <div><label>下班时间</label><input type="time" id="defEnd" value="17:30"></div>
+                <div class="days-cell"><label>工作日</label><div class="days" id="defDays"></div></div>
+                <div><label>迟到宽限 (分钟)</label><input type="number" id="defLate" min="0" max="120" value="0"></div>
+                <div><label>早退宽限 (分钟)</label><input type="number" id="defEarly" min="0" max="120" value="0"></div>
+            </div>
+        </div>
+
+        <div class="admin-sec">
+            <div class="sec-head">
+                <div>
+                    <b>员工考勤时间</b>
+                    <div class="ui-muted">为每位员工单独设置上下班时间与工作日；员工打卡时按自己的规则判定</div>
+                </div>
+                <span class="tag tag-neutral" id="schedCount">共 0 人</span>
+            </div>
+            <div class="table-w">
+                <table class="sched-table">
+                    <thead>
+                        <tr><th>员工</th><th>上班</th><th>下班</th><th>工作日</th><th>迟到宽限</th><th>早退宽限</th><th>规则来源</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="schedBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="admin-sec">
+            <div class="sec-head">
+                <div>
+                    <b>设备绑定管理</b>
+                    <div class="ui-muted">解绑后该设备需要重新绑定员工；考勤时间规则不会因解绑丢失</div>
+                </div>
+                <span class="tag tag-neutral" id="deviceCount">共 0 台</span>
+            </div>
+            <div class="table-w">
+                <table>
+                    <thead><tr><th>姓名</th><th>工号</th><th>部门</th><th>设备指纹</th><th>操作</th></tr></thead>
+                    <tbody id="deviceBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
 
 <div class="qr-pop" id="qrPop" onclick="this.style.display='none'">
-    <div style="background:white; padding:30px; border-radius:20px; text-align:center;" onclick="event.stopPropagation()">
-        <h3>入口二维码</h3>
-        <div id="qrcode" style="display:flex; justify-content:center; margin:20px 0;"></div>
-        <button onclick="document.getElementById('qrPop').style.display='none'">关闭</button>
+    <div class="qr-card" onclick="event.stopPropagation()">
+        <h3 style="margin:0;">入口二维码 / Entry QR</h3>
+        <div id="qrcode"></div>
+        <button class="btn btn-outline" onclick="document.getElementById('qrPop').style.display='none'">关闭</button>
     </div>
 </div>
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-    import { getDatabase, ref, set, get, update, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+    import { getDatabase, ref, set, get, update, onValue, push } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
@@ -193,63 +410,480 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-    const TARGET_LOC = { lat: -15.283139, lng: 28.272167 }; 
-    const RADIUS = 0.5; 
+    // 审计日志写入（与其它模块一致，改考勤规则留痕）
+    try {
+        if (window.TMS && TMS.audit) TMS.audit.bind(p => push(ref(db, 'tms/audit_logs'), p));
+    } catch (e) { /* ignore */ }
+
+    /* ==================================================================
+       基础常量 / 状态
+       ================================================================== */
+    const TARGET_LOC = { lat: -15.283139, lng: 28.272167 };
+    const RADIUS = 0.5;                       // 公里
     const SECURE_KEY = 'secure';
-    // 角色取自会话（admin/staff 才显示管理页签）；司机无需登录，走 ?access= 通道
-    const ROLE = (window.TMS && TMS.session.role) ? TMS.session.role() : 'driver';
+    const ROLE = (window.TMS && TMS.session && TMS.session.role) ? TMS.session.role() : 'driver';
+    const IS_ADMIN = ROLE === 'admin';
+    const IS_MANAGER = ROLE === 'admin' || ROLE === 'staff';
+
+    const DEFAULT_SCHEDULE = { start: '08:30', end: '17:30', workdays: [1, 2, 3, 4, 5], lateGrace: 0, earlyGrace: 0 };
+    const DAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'];
+    const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+    const state = {
+        users: {},        // deviceId -> { name, eid, dept, boundAt }
+        schedules: {},    // eidKey  -> schedule
+        settings: { default: Object.assign({}, DEFAULT_SCHEDULE) },
+        logs: {},         // date -> eid -> record
+        logsAt: 0,
+        staticAt: 0
+    };
 
     let deviceFingerprint = null;
     let currentUser = null;
     let canPunch = false;
-    let hasAccess = false;
-    let allHistoryData = [];
-    let filteredHistoryData = [];
+    let lastHistoryRows = [];
+    let lastReport = null;
+    let myTodayRec = null;
+    let myPunchBound = false;
+    let mySchedBound = false;
+    let todaySubscribed = false;
+    let todaySubDate = '';
+    let todayUnsub = null;
+    let clockDay = '';
+    let historyInited = false;
+    let reportInited = false;
+    let toastTimer = null;
 
+    /* ==================================================================
+       工具函数
+       ================================================================== */
+    const esc = (v) => (window.TMS && TMS.util && TMS.util.esc)
+        ? TMS.util.esc(v)
+        : String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const pad2 = n => String(n).padStart(2, '0');
+    const todayStr = () => (window.TMS && TMS.util) ? TMS.util.today() : new Date().toISOString().slice(0, 10);
+
+    function ymdOf(d) {
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+
+    function parseDate(s) {
+        const p = String(s || '').split('-').map(Number);
+        return new Date(p[0] || 1970, (p[1] || 1) - 1, p[2] || 1);
+    }
+
+    function eachDate(startStr, endStr, fn) {
+        const s = parseDate(startStr), e = parseDate(endStr);
+        if (isNaN(s.getTime()) || isNaN(e.getTime())) return;
+        const cur = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+        const limit = new Date(e.getFullYear(), e.getMonth(), e.getDate());
+        while (cur <= limit) {
+            fn(ymdOf(cur));
+            cur.setDate(cur.getDate() + 1);
+        }
+    }
+
+    function monthStart() {
+        const d = new Date();
+        return ymdOf(new Date(d.getFullYear(), d.getMonth(), 1));
+    }
+
+    function lastMonthRange() {
+        const d = new Date();
+        return [ymdOf(new Date(d.getFullYear(), d.getMonth() - 1, 1)), ymdOf(new Date(d.getFullYear(), d.getMonth(), 0))];
+    }
+
+    function weekStart() {
+        const d = new Date();
+        const day = d.getDay() || 7;
+        d.setDate(d.getDate() - (day - 1));
+        return ymdOf(d);
+    }
+
+    function normTime(v, fallback) {
+        const m = String(v === null || v === undefined ? '' : v).trim().match(/^(\d{1,2}):(\d{2})/);
+        if (!m) return fallback === undefined ? '' : fallback;
+        const h = Number(m[1]), mi = Number(m[2]);
+        if (h > 23 || mi > 59) return fallback === undefined ? '' : fallback;
+        return pad2(h) + ':' + pad2(mi);
+    }
+
+    function toMin(v) {
+        const t = normTime(v, '');
+        if (!t) return null;
+        const p = t.split(':').map(Number);
+        return p[0] * 60 + p[1];
+    }
+
+    function clampInt(v, min, max, def) {
+        const n = parseInt(v, 10);
+        if (!isFinite(n)) return def;
+        return Math.max(min, Math.min(max, n));
+    }
+
+    function deptLabel(d) {
+        return ({ Fleet: '车队', Warehouse: '仓库', Office: '办公室', Workshop: '维修车间' })[d] || d || '-';
+    }
+
+    function actor() {
+        if (currentUser && currentUser.name) return currentUser.name + '(' + currentUser.eid + ')';
+        if (window.TMS && TMS.session) return TMS.session.name() || TMS.session.role();
+        return ROLE;
+    }
+
+    function toast(msg, type) {
+        let el = document.getElementById('tmsToast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'tmsToast';
+            el.className = 'tms-toast';
+            document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.className = 'tms-toast show' + (type === 'err' ? ' err' : '');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.className = 'tms-toast'; }, 2800);
+    }
+
+    function auditLog(action, target, detail) {
+        try {
+            if (window.TMS && TMS.audit) TMS.audit.log(action, target, detail);
+        } catch (e) { /* 审计失败不影响业务 */ }
+    }
+
+    function emptyRow(cols, text) {
+        return '<tr><td colspan="' + cols + '" class="empty">' + esc(text) + '</td></tr>';
+    }
+
+    /* 考勤规则：字段归一化，兼容旧数据 / 默认值 */
+    function normalizeSchedule(raw) {
+        const d = raw || {};
+        let days = Array.isArray(d.workdays)
+            ? d.workdays.map(Number).filter(n => n >= 0 && n <= 6)
+            : String(d.workdays || '').split(',').map(Number).filter(n => n >= 0 && n <= 6);
+        days = Array.from(new Set(days)).sort((a, b) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b));
+        if (!days.length) days = DEFAULT_SCHEDULE.workdays.slice();
+        const start = normTime(d.start, '');
+        const end = normTime(d.end, '');
+        return {
+            start: start || DEFAULT_SCHEDULE.start,
+            end: end || DEFAULT_SCHEDULE.end,
+            workdays: days,
+            lateGrace: clampInt(d.lateGrace, 0, 120, 0),
+            earlyGrace: clampInt(d.earlyGrace, 0, 120, 0)
+        };
+    }
+
+    function schedKeyOf(eid) {
+        return String(eid === null || eid === undefined ? '' : eid).replace(/[.#$/\[\]]/g, '_');
+    }
+
+    function effectiveSchedule(eid) {
+        const key = schedKeyOf(eid);
+        return normalizeSchedule(state.schedules[key] || state.settings.default || DEFAULT_SCHEDULE);
+    }
+
+    function isCustomSchedule(eid) {
+        return !!state.schedules[schedKeyOf(eid)];
+    }
+
+    function daysLabel(days) {
+        const list = DAY_ORDER.filter(d => days.indexOf(d) >= 0);
+        if (list.length === 7) return '每天';
+        if (list.length === 5 && [1, 2, 3, 4, 5].every(d => list.indexOf(d) >= 0)) return '周一至周五';
+        if (list.length === 6 && [1, 2, 3, 4, 5, 6].every(d => list.indexOf(d) >= 0)) return '周一至周六';
+        return list.map(d => '周' + DAY_NAMES[d]).join('、');
+    }
+
+    function schedLabel(sched) {
+        return sched.start + '-' + sched.end + ' ' + daysLabel(sched.workdays);
+    }
+
+    function fmtHours(h) {
+        return (h === null || h === undefined || !isFinite(h)) ? '-' : Number(h).toFixed(1);
+    }
+
+    function pctText(rate) {
+        return (rate === null || rate === undefined || !isFinite(rate)) ? '—' : rate.toFixed(1) + '%';
+    }
+
+    /* ==================================================================
+       单条打卡判定
+       ================================================================== */
+    function evaluate(dateStr, rec, sched, todayRef) {
+        const dow = new Date(dateStr + 'T00:00:00').getDay();
+        const workday = sched.workdays.indexOf(dow) >= 0;
+        const isToday = dateStr === todayRef;
+        const r = rec || null;
+        const hasIn = !!(r && r.checkIn);
+        const hasOut = !!(r && r.checkOut);
+
+        const out = {
+            date: dateStr, workday: workday, present: hasIn || hasOut,
+            lateMin: 0, earlyMin: 0, missing: '', hours: null,
+            status: '', label: '', tag: ''
+        };
+
+        if (!workday) {
+            if (out.present) {
+                out.status = 'rest-punch';
+                out.label = '休息日打卡';
+                out.tag = 'bg-green';
+            } else {
+                out.status = 'rest';
+                out.label = '休息';
+                out.tag = 'tag-neutral';
+            }
+            out.hours = calcHours(r, sched, hasIn, hasOut);
+            return out;
+        }
+
+        if (!out.present) {
+            if (isToday) {
+                out.status = 'pending';
+                out.label = '未打卡';
+                out.tag = 'tag-neutral';
+            } else {
+                out.status = 'absent';
+                out.label = '缺勤';
+                out.tag = 'bg-red';
+            }
+            return out;
+        }
+
+        const startMin = toMin(sched.start);
+        const endRaw = toMin(sched.end);
+        const overnight = endRaw <= startMin;
+        const endMin = overnight ? endRaw + 1440 : endRaw;
+        let inMin = hasIn ? toMin(r.checkIn) : null;
+        let outMin = hasOut ? toMin(r.checkOut) : null;
+        if (overnight && outMin !== null && outMin < startMin) outMin += 1440;
+
+        if (inMin !== null && startMin !== null && inMin > startMin + sched.lateGrace) {
+            out.lateMin = inMin - startMin;
+        }
+        if (outMin !== null && outMin < endMin - sched.earlyGrace) {
+            out.earlyMin = endMin - outMin;
+        }
+        if (hasIn && hasOut && outMin !== null && inMin !== null && outMin > inMin) {
+            out.hours = Math.round((outMin - inMin) / 6) / 10;
+        }
+
+        if (!hasIn) out.missing = '上班未打卡';
+        else if (!hasOut) out.missing = isToday ? '' : '下班未打卡';
+
+        const parts = [];
+        if (out.lateMin > 0) parts.push('迟到');
+        if (out.earlyMin > 0) parts.push('早退');
+        if (out.missing) parts.push(out.missing);
+        if (!parts.length) parts.push(hasOut ? '正常' : '上班中');
+
+        out.label = parts.join(' · ');
+        out.tag = (out.lateMin > 0 || out.earlyMin > 0 || out.missing) ? 'bg-orange' : 'bg-green';
+        return out;
+    }
+
+    function calcHours(r, sched, hasIn, hasOut) {
+        if (!hasIn || !hasOut) return null;
+        const startMin = toMin(sched.start);
+        const endRaw = toMin(sched.end);
+        const overnight = endRaw <= startMin;
+        let i = toMin(r.checkIn), o = toMin(r.checkOut);
+        if (i === null || o === null) return null;
+        if (overnight && o < startMin) o += 1440;
+        if (o <= i) return null;
+        return Math.round((o - i) / 6) / 10;
+    }
+
+    function tagHtml(ev) {
+        return '<span class="tag ' + ev.tag + '">' + esc(ev.label) + '</span>';
+    }
+
+    function remarkHtml(ev) {
+        const parts = [];
+        if (ev.lateMin > 0) parts.push('迟到 ' + ev.lateMin + ' 分');
+        if (ev.earlyMin > 0) parts.push('早退 ' + ev.earlyMin + ' 分');
+        return parts.length ? parts.join(' · ') : '—';
+    }
+
+    /* ==================================================================
+       员工 / 数据读取
+       ================================================================== */
+    function employeeMap() {
+        const map = {};
+        Object.keys(state.users).forEach(did => {
+            const u = state.users[did];
+            if (!u || !u.eid) return;
+            map[u.eid] = { eid: u.eid, name: u.name || u.eid, dept: u.dept || '-', boundAt: Number(u.boundAt) || 0, deviceId: did };
+        });
+        Object.keys(state.logs).forEach(date => {
+            const day = state.logs[date] || {};
+            Object.keys(day).forEach(eid => {
+                if (map[eid]) return;
+                const r = day[eid] || {};
+                map[eid] = { eid: eid, name: r.name || eid, dept: r.dept || '-', boundAt: 0, deviceId: '' };
+            });
+        });
+        Object.keys(state.schedules).forEach(key => {
+            const s = state.schedules[key] || {};
+            const eid = s.eid || key;
+            if (map[eid]) return;
+            map[eid] = { eid: eid, name: s.name || eid, dept: s.dept || '-', boundAt: 0, deviceId: '' };
+        });
+        return map;
+    }
+
+    function listEmployees() {
+        const map = employeeMap();
+        const list = Object.keys(map).map(k => map[k]);
+        list.sort((a, b) => {
+            const d = String(deptLabel(a.dept)).localeCompare(String(deptLabel(b.dept)), 'zh-CN');
+            if (d) return d;
+            return String(a.name).localeCompare(String(b.name), 'zh-CN');
+        });
+        return list;
+    }
+
+    async function loadStatic(force) {
+        if (!force && state.staticAt && Date.now() - state.staticAt < 60000) return;
+        const [u, s, st] = await Promise.all([
+            get(ref(db, 'tms/attendance/users')),
+            get(ref(db, 'tms/attendance/schedules')),
+            get(ref(db, 'tms/attendance/settings'))
+        ]);
+        state.users = u.val() || {};
+        state.schedules = s.val() || {};
+        const cfg = st.val() || {};
+        state.settings.default = normalizeSchedule(cfg.default || DEFAULT_SCHEDULE);
+        state.staticAt = Date.now();
+        fillDeptSelects();
+    }
+
+    async function loadLogs(force) {
+        const now = Date.now();
+        if (!force && state.logsAt && (now - state.logsAt) < 30000 && Object.keys(state.logs).length) return;
+        const snap = await get(ref(db, 'tms/attendance/logs'));
+        state.logs = snap.val() || {};
+        state.logsAt = now;
+    }
+
+    async function loadScheduleForEmployee(eid) {
+        const key = schedKeyOf(eid);
+        try {
+            const [s, st] = await Promise.all([
+                get(ref(db, 'tms/attendance/schedules/' + key)),
+                get(ref(db, 'tms/attendance/settings'))
+            ]);
+            if (s.exists()) state.schedules[key] = s.val();
+            else delete state.schedules[key];
+            state.settings.default = normalizeSchedule((st.val() || {}).default);
+        } catch (e) {
+            console.warn('[attendance] 读取考勤规则失败', e);
+        }
+    }
+
+    function fillDeptSelects() {
+        const set = ['Fleet', 'Warehouse', 'Office', 'Workshop'];
+        listEmployees().forEach(e => { if (e.dept && set.indexOf(e.dept) < 0) set.push(e.dept); });
+        set.sort((a, b) => String(deptLabel(a)).localeCompare(String(deptLabel(b)), 'zh-CN'));
+        ['histDept', 'repDept'].forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const cur = sel.value;
+            sel.innerHTML = '<option value="">全部部门</option>' + set.map(d =>
+                '<option value="' + esc(d) + '">' + esc(deptLabel(d)) + ' ' + esc(d) + '</option>').join('');
+            sel.value = cur;
+        });
+    }
+
+    /* ==================================================================
+       初始化 / 绑定 / 定位 / 打卡
+       ================================================================== */
     window.onload = async () => {
-        setInterval(() => {
-            const now = new Date();
-            document.getElementById('currentTime').innerText = now.toLocaleTimeString('en-GB');
-            document.getElementById('currentDate').innerText = now.toDateString();
-        }, 1000);
-
+        startClock();
         try {
             const fp = await FingerprintJS.load();
             const result = await fp.get();
             deviceFingerprint = result.visitorId;
         } catch (e) {
-            deviceFingerprint = localStorage.getItem('tms_dev_id') || ('F-' + Math.random().toString(36).substr(2, 9));
+            deviceFingerprint = localStorage.getItem('tms_dev_id') || ('F-' + Math.random().toString(36).slice(2, 11));
             localStorage.setItem('tms_dev_id', deviceFingerprint);
         }
 
-        if(ROLE === 'admin' || ROLE === 'staff') {
+        if (IS_MANAGER) {
             document.getElementById('managerTabs').style.display = 'flex';
-            if(ROLE === 'admin') document.getElementById('adminTab').style.display = 'block';
-            hasAccess = true;
+            if (IS_ADMIN) document.getElementById('adminTab').style.display = '';
         }
 
-        const urlParams = new URLSearchParams(window.location.search);
-        if(urlParams.get('access') === SECURE_KEY || hasAccess) {
-            hasAccess = true;
-            initSystem();
+        const urlParams = new URLSearchParams(location.search);
+        const viaQR = urlParams.get('access') === SECURE_KEY;
+        if (viaQR || IS_MANAGER) {
+            await initSystem();
         } else {
             showView('blocked');
         }
     };
 
+    function startClock() {
+        clockDay = todayStr();
+        const tick = () => {
+            const now = new Date();
+            const t = document.getElementById('currentTime');
+            if (t) t.textContent = now.toLocaleTimeString('en-GB');
+            const d = document.getElementById('currentDate');
+            if (d) d.textContent = ymdOf(now) + ' 周' + DAY_NAMES[now.getDay()];
+
+            // 跨零点：管理员刷新“今日”，员工端重新加载，避免显示前一天数据
+            const day = ymdOf(now);
+            if (day !== clockDay) {
+                clockDay = day;
+                if (IS_MANAGER) {
+                    todaySubscribed = false;
+                    if (document.body.getAttribute('data-view') === 'today') loadToday(true);
+                } else if (currentUser) {
+                    location.reload();
+                }
+            }
+        };
+        tick();
+        setInterval(tick, 1000);
+    }
+
     async function initSystem() {
-        checkBinding();
         startLocationWatch();
+        if (IS_MANAGER) {
+            try { await loadStatic(true); } catch (e) { console.warn('[attendance] 静态数据读取失败', e); }
+        }
+        await checkBinding();
+        if (IS_MANAGER) {
+            switchView('today');
+        } else if (currentUser) {
+            await loadScheduleForEmployee(currentUser.eid);
+            subscribeMySchedule(currentUser.eid);
+            renderMyPunch();
+            switchView('punch');
+        }
     }
 
     async function checkBinding() {
-        const snap = await get(ref(db, `tms/attendance/users/${deviceFingerprint}`));
-        if(snap.exists()) {
-            currentUser = snap.val();
-            document.getElementById('greeting').innerText = `Hi, ${currentUser.name}`;
-            if(document.getElementById('view-today').style.display === 'none') showView('punch');
-        } else {
-            showView('register');
+        try {
+            const snap = await get(ref(db, 'tms/attendance/users/' + deviceFingerprint));
+            if (snap.exists()) {
+                currentUser = snap.val();
+                const tab = document.getElementById('tabPunch');
+                if (tab) tab.style.display = '';
+                renderMyPunch();
+                subscribeMyPunch();
+                if (!IS_MANAGER) showView('punch');
+                return true;
+            }
+            if (!IS_MANAGER) showView('register');
+            return false;
+        } catch (e) {
+            console.warn('[attendance] 绑定信息读取失败', e);
+            if (!IS_MANAGER) showView('register');
+            return false;
         }
     }
 
@@ -257,156 +891,919 @@
         const name = document.getElementById('regName').value.trim();
         const eid = document.getElementById('regID').value.trim();
         const dept = document.getElementById('regDept').value;
-        if(!name || !eid) return alert("请填写完整");
-        await set(ref(db, `tms/attendance/users/${deviceFingerprint}`), { name, eid, dept, deviceId: deviceFingerprint, boundAt: Date.now() });
-        alert("绑定成功!");
-        checkBinding();
+        if (!name || !eid) return alert('请填写完整（姓名 + 工号）');
+        try {
+            const usersSnap = await get(ref(db, 'tms/attendance/users'));
+            const users = usersSnap.val() || {};
+            let dup = '';
+            Object.keys(users).forEach(did => {
+                const u = users[did] || {};
+                if (did !== deviceFingerprint && String(u.eid) === eid) dup = u.name || eid;
+            });
+            if (dup && !confirm('工号 ' + eid + ' 已绑定在 ' + dup + ' 的设备上，仍要继续？')) return;
+
+            const payload = { name: name, eid: eid, dept: dept, deviceId: deviceFingerprint, boundAt: Date.now() };
+            await set(ref(db, 'tms/attendance/users/' + deviceFingerprint), payload);
+            currentUser = payload;
+            document.getElementById('tabPunch').style.display = '';
+            await loadScheduleForEmployee(eid);
+            subscribeMySchedule(eid);
+            subscribeMyPunch();
+            renderMyPunch();
+            switchView('punch');
+            toast('绑定成功，打卡将按您的考勤规则判定');
+        } catch (e) {
+            console.error(e);
+            alert('绑定失败：' + e.message);
+        }
     };
 
     function startLocationWatch() {
-        if (!navigator.geolocation) return;
-        navigator.geolocation.watchPosition((pos) => {
+        if (!navigator.geolocation) {
+            setLocStatus('浏览器不支持定位 / Geolocation not supported', false);
+            return;
+        }
+        navigator.geolocation.watchPosition(pos => {
             const dist = getDistance(pos.coords.latitude, pos.coords.longitude, TARGET_LOC.lat, TARGET_LOC.lng);
             canPunch = dist <= RADIUS;
-            document.getElementById('locStatus').innerHTML = canPunch ? `<span style="color:var(--success)"><i class="bi bi-check-circle"></i> 范围内</span>` : `<span style="color:var(--danger)"><i class="bi bi-slash-circle"></i> 范围外 (${(dist*1000).toFixed(0)}m)</span>`;
-        }, null, { enableHighAccuracy: true });
+            setLocStatus(canPunch ? '已进入考勤范围' : '不在考勤范围 (' + (dist * 1000).toFixed(0) + 'm)', canPunch);
+        }, () => {
+            setLocStatus('定位不可用，请允许浏览器定位权限', false);
+        }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+    }
+
+    function setLocStatus(text, ok) {
+        const el = document.getElementById('locStatus');
+        if (!el) return;
+        el.innerHTML = ok
+            ? '<span style="color:var(--c-success)"><i class="bi bi-check-circle"></i> ' + esc(text) + '</span>'
+            : '<span style="color:var(--c-danger)"><i class="bi bi-slash-circle"></i> ' + esc(text) + '</span>';
+        el.dataset.ok = ok ? '1' : '0';
     }
 
     function getDistance(lat1, lon1, lat2, lon2) {
         const R = 6371;
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     window.doPunch = async (type) => {
-        if(!canPunch) return alert("不在考勤范围内！");
-        const today = (window.TMS ? TMS.util.today() : new Date().toISOString().split('T')[0]);
-        const nowTime = new Date().toLocaleTimeString('en-GB', {hour12:false});
-        const logPath = `tms/attendance/logs/${today}/${currentUser.eid}`;
-        const snap = await get(ref(db, logPath));
-        let data = snap.exists() ? snap.val() : { name: currentUser.name, dept: currentUser.dept, eid: currentUser.eid };
-        if(type === 'IN') data.checkIn = nowTime; else data.checkOut = nowTime;
-        await update(ref(db, logPath), data);
-        alert(`打卡成功: ${nowTime}`);
-    };
-
-    window.switchView = (id) => {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        if(id === 'today') { loadToday(); document.querySelectorAll('.tab')[0].classList.add('active'); }
-        if(id === 'history') { loadHistory(); document.querySelectorAll('.tab')[1].classList.add('active'); }
-        if(id === 'admin') { loadAdmin(); document.getElementById('adminTab').classList.add('active'); }
-        showView(id);
-    };
-
-    function loadToday() {
-        const today = (window.TMS ? TMS.util.today() : new Date().toISOString().split('T')[0]);
-        onValue(ref(db, `tms/attendance/logs/${today}`), (snap) => {
-            const tbody = document.getElementById('todayTableBody');
-            tbody.innerHTML = "";
-            const list = snap.val() || {};
-            Object.values(list).forEach(r => {
-                const isWarn = (r.checkIn > "08:30:00" || (r.checkOut && r.checkOut < "17:30:00"));
-                tbody.innerHTML += `<tr class="${isWarn ? 'row-warning' : ''}"><td><b>${r.name}</b></td><td>${r.dept}</td><td>${r.checkIn || '--'}</td><td>${r.checkOut || '--'}</td><td>${isWarn?'异常':'正常'}</td></tr>`;
-            });
-        });
-    }
-
-    async function loadHistory() {
-        const snap = await get(ref(db, `tms/attendance/logs`));
-        const logs = snap.val() || {};
-        allHistoryData = [];
-        Object.keys(logs).sort().reverse().forEach(date => {
-            Object.values(logs[date]).forEach(r => {
-                allHistoryData.push({ date, ...r });
-            });
-        });
-        applyHistoryFilter(true);
-    }
-
-    window.applyHistoryFilter = (isInit) => {
-        if(!isInit) {
-            const nameSearch = (document.getElementById('histSearchName').value || "").trim().toLowerCase();
-            const start = document.getElementById('histStartDate').value;
-            const end = document.getElementById('histEndDate').value;
-            filteredHistoryData = allHistoryData.filter(r => {
-                const rName = (r.name || "").toLowerCase();
-                if(nameSearch && !rName.includes(nameSearch)) return false;
-                if(start && r.date < start) return false;
-                if(end && r.date > end) return false;
-                return true;
-            });
-        } else { filteredHistoryData = allHistoryData.slice(); }
-        renderHistory();
-    };
-
-    window.resetHistoryFilter = () => {
-        document.getElementById('histSearchName').value = "";
-        document.getElementById('histStartDate').value = "";
-        document.getElementById('histEndDate').value = "";
-        applyHistoryFilter(true);
-    };
-
-    function renderHistory() {
-        document.getElementById('historyBody').innerHTML = filteredHistoryData.map(r => `<tr><td>${r.date}</td><td>${r.name}</td><td>${r.dept}</td><td>${r.checkIn || '--'}</td><td>${r.checkOut || '--'}</td><td>-</td></tr>`).join('');
-    }
-
-    // 核心修复：增强型导出函数
-    window.exportFilteredHistory = () => {
+        if (!currentUser) return alert('请先绑定员工信息');
+        if (!currentUser.eid) return alert('员工信息缺少工号，请重新绑定');
+        if (!canPunch) return alert('不在考勤范围内，无法打卡！');
+        const today = todayStr();
+        const nowTime = new Date().toLocaleTimeString('en-GB');
+        const path = 'tms/attendance/logs/' + today + '/' + currentUser.eid;
         try {
-            // 1. 检查库是否加载
-            if (typeof XLSX === 'undefined') {
-                alert("Excel 插件尚未加载完毕，请稍后再试或检查网络。");
-                return;
+            const snap = await get(ref(db, path));
+            const data = snap.exists() ? snap.val() : { name: currentUser.name, dept: currentUser.dept, eid: currentUser.eid };
+            if (type === 'IN') {
+                if (data.checkIn) return alert('今日已上班打卡：' + data.checkIn);
+                data.checkIn = nowTime;
+            } else {
+                if (data.checkOut) return alert('今日已下班打卡：' + data.checkOut);
+                data.checkOut = nowTime;
             }
-
-            // 2. 检查是否有数据
-            if (!filteredHistoryData || filteredHistoryData.length === 0) {
-                alert("当前筛选条件下没有可导出的数据。");
-                return;
-            }
-
-            // 3. 格式化数据（让 Excel 表头更好看）
-            const exportData = filteredHistoryData.map(r => ({
-                "日期": r.date,
-                "姓名": r.name,
-                "部门": r.dept,
-                "工号": r.eid || '',
-                "上班时间": r.checkIn || '--',
-                "下班时间": r.checkOut || '--'
-            }));
-
-            // 4. 执行导出过程
-            const ws = XLSX.utils.json_to_sheet(exportData);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, "考勤历史");
-            
-            // 5. 触发下载
-            const fileName = `TMS_Attendance_${new Date().toISOString().slice(0,10)}.xlsx`;
-            XLSX.writeFile(wb, fileName);
-
-        } catch (error) {
-            console.error("Export Error:", error);
-            alert("导出失败，请检查浏览器是否禁用了文件下载功能。");
+            await update(ref(db, path), data);
+            myTodayRec = data;
+            renderMyPunch();
+            const ev = evaluate(today, data, effectiveSchedule(currentUser.eid), today);
+            let msg = '打卡成功：' + nowTime;
+            if (type === 'IN' && ev.lateMin > 0) msg += '（迟到 ' + ev.lateMin + ' 分钟）';
+            if (type === 'OUT' && ev.earlyMin > 0) msg += '（早退 ' + ev.earlyMin + ' 分钟）';
+            toast(msg, (ev.lateMin || ev.earlyMin) ? 'err' : '');
+            auditLog('考勤打卡', today + '/' + currentUser.eid, type + ' ' + nowTime);
+        } catch (e) {
+            console.error(e);
+            alert('打卡失败：' + e.message);
         }
     };
 
-    async function loadAdmin() {
-        const snap = await get(ref(db, `tms/attendance/users`));
-        document.getElementById('deviceTableBody').innerHTML = Object.entries(snap.val()||{}).map(([did, u]) => `<tr><td>${u.name}</td><td>${u.eid}</td><td style="font-size:10px;">${did}</td><td><button onclick="unbind('${did}')">解绑</button></td></tr>`).join('');
+    function subscribeMyPunch() {
+        if (!currentUser || myPunchBound) return;
+        myPunchBound = true;
+        onValue(ref(db, 'tms/attendance/logs/' + todayStr() + '/' + currentUser.eid), snap => {
+            myTodayRec = snap.val() || null;
+            renderMyPunch();
+        }, err => console.warn('[attendance] 今日打卡监听失败', err));
     }
 
-    window.unbind = async (did) => { if(confirm("解绑？")) { await set(ref(db, `tms/attendance/users/${did}`), null); loadAdmin(); } };
-    window.showQR = () => {
-        const url = window.location.href.split('?')[0] + '?access=' + SECURE_KEY;
-        document.getElementById('qrPop').style.display = 'flex';
-        document.getElementById('qrcode').innerHTML = "";
-        new QRCode(document.getElementById("qrcode"), { text: url, width: 200, height: 200 });
-    };
-    function showView(id) {
-        ['view-blocked', 'view-register', 'view-punch', 'view-today', 'view-history', 'view-admin'].forEach(v => document.getElementById(v).style.display = (v === 'view-'+id ? 'block' : 'none'));
+    function subscribeMySchedule(eid) {
+        if (mySchedBound) return;
+        mySchedBound = true;
+        const key = schedKeyOf(eid);
+        onValue(ref(db, 'tms/attendance/schedules/' + key), snap => {
+            if (snap.exists()) state.schedules[key] = snap.val();
+            else delete state.schedules[key];
+            renderMyPunch();
+        }, err => console.warn('[attendance] 考勤规则监听失败', err));
+        onValue(ref(db, 'tms/attendance/settings'), snap => {
+            state.settings.default = normalizeSchedule((snap.val() || {}).default);
+            renderMyPunch();
+        }, err => console.warn('[attendance] 默认规则监听失败', err));
     }
+
+    function renderMyPunch() {
+        if (!currentUser) return;
+        const sched = effectiveSchedule(currentUser.eid);
+        const custom = isCustomSchedule(currentUser.eid);
+        const g = document.getElementById('greeting');
+        if (g) g.innerHTML = 'Hi, ' + esc(currentUser.name) + ' <span class="tag tag-neutral">' + esc(currentUser.eid) + '</span>';
+        const rule = document.getElementById('myRule');
+        if (rule) {
+            rule.innerHTML =
+                '<span><i class="bi bi-clock"></i>上班 <b>' + sched.start + '</b> · 下班 <b>' + sched.end + '</b></span>' +
+                '<span><i class="bi bi-calendar-week"></i>' + esc(daysLabel(sched.workdays)) + '</span>' +
+                '<span><i class="bi bi-hourglass-split"></i>迟到宽限 <b>' + sched.lateGrace + '</b> 分 · 早退宽限 <b>' + sched.earlyGrace + '</b> 分</span>' +
+                '<span class="ui-faint">' + (custom ? '个性化规则' : '默认规则') + '</span>';
+        }
+        const box = document.getElementById('myToday');
+        if (!box) return;
+        const ev = evaluate(todayStr(), myTodayRec, sched, todayStr());
+        const r = myTodayRec || {};
+        box.innerHTML =
+            '<span>今日 ' + esc(todayStr()) + '</span>' +
+            '<span>上班 <b>' + esc(r.checkIn || '--') + '</b></span>' +
+            '<span>下班 <b>' + esc(r.checkOut || '--') + '</b></span>' +
+            '<span>' + tagHtml(ev) + '</span>' +
+            (ev.lateMin ? '<span class="ui-muted">迟到 ' + ev.lateMin + ' 分</span>' : '') +
+            (ev.earlyMin ? '<span class="ui-muted">早退 ' + ev.earlyMin + ' 分</span>' : '');
+    }
+
+    /* ==================================================================
+       视图切换
+       ================================================================== */
+    window.switchView = function (id) {
+        if (id === 'admin' && !IS_ADMIN) {
+            alert('权限不足：仅管理员可访问。');
+            return;
+        }
+        if (id === 'punch' && !currentUser) {
+            alert('请先绑定员工信息');
+            return;
+        }
+        if (['blocked', 'register', 'punch', 'today', 'history', 'report', 'admin'].indexOf(id) < 0) return;
+        showView(id);
+        document.querySelectorAll('.tabs-bar .tab').forEach(t => t.classList.toggle('active', t.dataset.view === id));
+        if (id === 'punch') renderMyPunch();
+        if (id === 'today') loadToday(false);
+        if (id === 'history') loadHistory();
+        if (id === 'report') initReport();
+        if (id === 'admin') loadAdminView();
+    };
+
+    function showView(id) {
+        ['view-blocked', 'view-register', 'view-punch', 'view-today', 'view-history', 'view-report', 'view-admin'].forEach(v => {
+            const el = document.getElementById(v);
+            if (el) el.style.display = (v === 'view-' + id ? 'block' : 'none');
+        });
+        document.body.setAttribute('data-view', id);
+    }
+
+    /* ==================================================================
+       今日实时考勤
+       ================================================================== */
+    async function loadToday(force) {
+        if (force) {
+            try { await loadStatic(true); } catch (e) { console.warn(e); }
+        }
+        try {
+            if (!todaySubscribed || todaySubDate !== todayStr()) {
+                if (todayUnsub) {
+                    try { todayUnsub(); } catch (e) { /* ignore */ }
+                    todayUnsub = null;
+                }
+                todaySubscribed = true;
+                todaySubDate = todayStr();
+                todayUnsub = onValue(ref(db, 'tms/attendance/logs/' + todayStr()), snap => renderToday(snap.val() || {}),
+                    err => console.warn('[attendance] 今日考勤监听失败', err));
+            } else {
+                const snap = await get(ref(db, 'tms/attendance/logs/' + todayStr()));
+                renderToday(snap.val() || {});
+            }
+        } catch (e) {
+            console.warn(e);
+            toast('今日考勤读取失败', 'err');
+        }
+    }
+
+    window.refreshToday = async () => {
+        state.staticAt = 0;
+        await loadToday(true);
+        toast('已刷新');
+    };
+
+    function renderToday(dayLogs) {
+        const today = todayStr();
+        const emps = listEmployees();
+        const seen = {};
+        emps.forEach(e => { seen[e.eid] = true; });
+        Object.keys(dayLogs).forEach(eid => {
+            if (seen[eid]) return;
+            const r = dayLogs[eid] || {};
+            emps.push({ eid: eid, name: r.name || eid, dept: r.dept || '-', boundAt: 0, deviceId: '' });
+            seen[eid] = true;
+        });
+        emps.sort((a, b) => {
+            const d = String(deptLabel(a.dept)).localeCompare(String(deptLabel(b.dept)), 'zh-CN');
+            return d || String(a.name).localeCompare(String(b.name), 'zh-CN');
+        });
+
+        let due = 0, present = 0, late = 0, early = 0, missing = 0, pending = 0;
+        const rows = emps.map(emp => {
+            const sched = effectiveSchedule(emp.eid);
+            const rec = (dayLogs[emp.eid]) || null;
+            const ev = evaluate(today, rec, sched, today);
+            if (ev.workday) due++;
+            if (ev.workday && ev.present) present++;
+            if (ev.workday && !ev.present && ev.status === 'pending') pending++;
+            if (ev.lateMin > 0) late++;
+            if (ev.earlyMin > 0) early++;
+            if (ev.missing) missing++;
+            const warn = ev.lateMin > 0 || ev.earlyMin > 0 || ev.missing;
+            return '<tr class="' + (warn ? 'row-warning' : '') + '">' +
+                '<td><b>' + esc(emp.name) + '</b><div class="sub">' + esc(emp.eid) + '</div></td>' +
+                '<td>' + esc(deptLabel(emp.dept)) + '</td>' +
+                '<td class="nowrap">' + esc(schedLabel(sched)) + '</td>' +
+                '<td>' + esc((rec && rec.checkIn) || '--') + '</td>' +
+                '<td>' + esc((rec && rec.checkOut) || '--') + '</td>' +
+                '<td>' + tagHtml(ev) + '</td>' +
+                '<td>' + remarkHtml(ev) + '</td>' +
+                '</tr>';
+        }).join('');
+
+        document.getElementById('todaySub').textContent =
+            today + ' · 员工 ' + emps.length + ' 人 · 应到 ' + due + ' 人 · 已出勤 ' + present + ' 人';
+        const stats = document.getElementById('todayStats');
+        if (stats) {
+            stats.innerHTML =
+                statCard('应到人数', due) +
+                statCard('已出勤', present) +
+                statCard('迟到', late) +
+                statCard('早退', early) +
+                statCard('缺卡', missing) +
+                statCard('未打卡', pending);
+        }
+        document.getElementById('todayBody').innerHTML = rows || emptyRow(7, '暂无员工数据');
+    }
+
+    function statCard(k, v, unit) {
+        return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + (unit ? '<small>' + esc(unit) + '</small>' : '') + '</div></div>';
+    }
+
+    /* ==================================================================
+       历史记录
+       ================================================================== */
+    async function loadHistory() {
+        if (!historyInited) {
+            const startEl = document.getElementById('histStartDate');
+            const endEl = document.getElementById('histEndDate');
+            if (!startEl.value) startEl.value = monthStart();
+            if (!endEl.value) endEl.value = todayStr();
+            historyInited = true;
+        }
+        try {
+            await loadStatic();
+            await loadLogs(false);
+        } catch (e) {
+            console.warn(e);
+            toast('历史数据读取失败', 'err');
+        }
+        applyHistoryFilter();
+    }
+
+    window.applyHistoryFilter = function () {
+        const name = (document.getElementById('histSearchName').value || '').trim().toLowerCase();
+        const dept = document.getElementById('histDept').value;
+        const start = document.getElementById('histStartDate').value;
+        const end = document.getElementById('histEndDate').value;
+        if (start && end && start > end) {
+            toast('开始日期不能晚于结束日期', 'err');
+            return;
+        }
+        const map = employeeMap();
+        const rows = [];
+        Object.keys(state.logs).sort().forEach(date => {
+            if (start && date < start) return;
+            if (end && date > end) return;
+            const day = state.logs[date] || {};
+            Object.keys(day).forEach(eid => {
+                const rec = day[eid] || {};
+                const emp = map[eid] || { eid: eid, name: rec.name || eid, dept: rec.dept || '-' };
+                if (dept && emp.dept !== dept) return;
+                if (name && (String(emp.name) + ' ' + eid).toLowerCase().indexOf(name) < 0) return;
+                const sched = effectiveSchedule(eid);
+                const ev = evaluate(date, rec, sched, todayStr());
+                rows.push({ date: date, emp: emp, rec: rec, sched: sched, ev: ev });
+            });
+        });
+        rows.sort((a, b) => {
+            if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+            return String(a.emp.name).localeCompare(String(b.emp.name), 'zh-CN');
+        });
+        lastHistoryRows = rows;
+
+        const limit = 1000;
+        const html = rows.slice(0, limit).map(x => {
+            const warn = x.ev.lateMin > 0 || x.ev.earlyMin > 0 || x.ev.missing;
+            return '<tr class="' + (warn ? 'row-warning' : '') + '">' +
+                '<td class="nowrap">' + esc(x.date) + '</td>' +
+                '<td><b>' + esc(x.emp.name) + '</b><div class="sub">' + esc(x.emp.eid) + '</div></td>' +
+                '<td>' + esc(deptLabel(x.emp.dept)) + '</td>' +
+                '<td class="nowrap">' + esc(schedLabel(x.sched)) + '</td>' +
+                '<td>' + esc(x.rec.checkIn || '--') + '</td>' +
+                '<td>' + esc(x.rec.checkOut || '--') + '</td>' +
+                '<td>' + remarkHtml(x.ev) + '</td>' +
+                '<td>' + fmtHours(x.ev.hours) + '</td>' +
+                '<td>' + tagHtml(x.ev) + '</td>' +
+                '</tr>';
+        }).join('');
+        document.getElementById('historyBody').innerHTML = html || emptyRow(9, '暂无符合条件的考勤记录');
+        document.getElementById('histCount').textContent =
+            '共 ' + rows.length + ' 条记录' + (rows.length > limit ? '（仅显示前 ' + limit + ' 条，导出包含全部）' : '');
+    };
+
+    window.resetHistoryFilter = function () {
+        document.getElementById('histSearchName').value = '';
+        document.getElementById('histDept').value = '';
+        document.getElementById('histStartDate').value = monthStart();
+        document.getElementById('histEndDate').value = todayStr();
+        applyHistoryFilter();
+    };
+
+    window.setQuickRange = function (prefix, mode) {
+        let start = monthStart(), end = todayStr();
+        if (mode === 'last') {
+            const r = lastMonthRange();
+            start = r[0]; end = r[1];
+        } else if (mode === 'week') {
+            start = weekStart(); end = todayStr();
+        }
+        if (prefix === 'hist') {
+            document.getElementById('histStartDate').value = start;
+            document.getElementById('histEndDate').value = end;
+            applyHistoryFilter();
+        } else {
+            document.getElementById('repStart').value = start;
+            document.getElementById('repEnd').value = end;
+            runReport(false);
+        }
+    };
+
+    window.exportFilteredHistory = function () {
+        if (typeof XLSX === 'undefined') return alert('Excel 插件尚未加载完毕，请稍后再试或检查网络。');
+        if (!lastHistoryRows.length) return alert('当前筛选条件下没有可导出的数据。');
+        try {
+            const aoa = [
+                ['TMS 考勤明细'],
+                ['导出时间', (window.TMS && TMS.util) ? TMS.util.dt(Date.now()) : new Date().toLocaleString()],
+                [],
+                ['日期', '姓名', '工号', '部门', '考勤规则', '上班', '下班', '迟到(分钟)', '早退(分钟)', '工时(小时)', '状态']
+            ];
+            lastHistoryRows.forEach(x => {
+                aoa.push([
+                    x.date, x.emp.name, x.emp.eid, deptLabel(x.emp.dept), schedLabel(x.sched),
+                    x.rec.checkIn || '', x.rec.checkOut || '',
+                    x.ev.lateMin || 0, x.ev.earlyMin || 0,
+                    x.ev.hours === null ? '' : x.ev.hours,
+                    x.ev.label
+                ]);
+            });
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = [12, 14, 10, 10, 26, 10, 10, 10, 10, 10, 16].map(w => ({ wch: w }));
+            ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, '考勤明细');
+            XLSX.writeFile(wb, 'TMS_Attendance_' + todayStr() + '.xlsx');
+        } catch (e) {
+            console.error(e);
+            alert('导出失败，请检查浏览器是否禁用了文件下载功能。');
+        }
+    };
+
+    /* ==================================================================
+       考勤报表
+       ================================================================== */
+    function initReport() {
+        if (!reportInited) {
+            const s = document.getElementById('repStart');
+            const e = document.getElementById('repEnd');
+            if (!s.value) s.value = monthStart();
+            if (!e.value) e.value = todayStr();
+            reportInited = true;
+        }
+        runReport(false);
+    }
+
+    window.runReport = async function (force) {
+        const start = document.getElementById('repStart').value || monthStart();
+        const end = document.getElementById('repEnd').value || todayStr();
+        if (start > end) {
+            toast('开始日期不能晚于结束日期', 'err');
+            return;
+        }
+        document.getElementById('repBody').innerHTML = '<tr><td colspan="13" class="empty">统计中…</td></tr>';
+        try {
+            await loadStatic();
+            await loadLogs(!!force);
+        } catch (e) {
+            console.warn(e);
+            document.getElementById('repBody').innerHTML = emptyRow(13, '数据读取失败，请重试');
+            toast('数据读取失败，请重试', 'err');
+            return;
+        }
+        const dept = document.getElementById('repDept').value;
+        const name = (document.getElementById('repName').value || '').trim();
+        lastReport = buildReport(start, end, dept, name);
+        renderReport();
+    };
+
+    function buildReport(start, end, deptFilter, nameFilter) {
+        const today = todayStr();
+        const map = employeeMap();
+        let emps = Object.keys(map).map(k => map[k]);
+        if (deptFilter) emps = emps.filter(e => e.dept === deptFilter);
+        if (nameFilter) {
+            const q = nameFilter.toLowerCase();
+            emps = emps.filter(e => (String(e.name) + ' ' + e.eid).toLowerCase().indexOf(q) >= 0);
+        }
+
+        const summary = [];
+        const detail = [];
+
+        emps.forEach(emp => {
+            const sched = effectiveSchedule(emp.eid);
+            let firstLog = '';
+            Object.keys(state.logs).sort().forEach(date => {
+                if (!firstLog && state.logs[date] && state.logs[date][emp.eid]) firstLog = date;
+            });
+            let from = start;
+            if (emp.boundAt) {
+                const b = ymdOf(new Date(Number(emp.boundAt)));
+                if (b > from) from = b;
+            } else if (firstLog && firstLog > from) {
+                from = firstLog;
+            }
+
+            const s = {
+                eid: emp.eid, name: emp.name, dept: emp.dept, sched: sched,
+                expected: 0, present: 0, absent: 0,
+                late: 0, lateMin: 0, early: 0, earlyMin: 0,
+                missing: 0, rest: 0, hours: 0, rate: null
+            };
+
+            if (from > end) {
+                summary.push(s);
+                return;
+            }
+
+            eachDate(start, end, date => {
+                if (date > today) return;
+                const rec = (state.logs[date] || {})[emp.eid] || null;
+                const ev = evaluate(date, rec, sched, today);
+                if (ev.workday) {
+                    if (date >= from) {
+                        const counted = !!rec || date !== today;
+                        if (counted) {
+                            s.expected++;
+                            if (ev.present) {
+                                s.present++;
+                                if (ev.lateMin > 0) { s.late++; s.lateMin += ev.lateMin; }
+                                if (ev.earlyMin > 0) { s.early++; s.earlyMin += ev.earlyMin; }
+                                if (ev.missing) s.missing++;
+                                if (ev.hours) s.hours += ev.hours;
+                            }
+                        }
+                    }
+                } else if (ev.present) {
+                    s.rest++;
+                }
+
+                const showAbsence = ev.workday && !ev.present && date >= from && date < today;
+                if (ev.present || showAbsence) {
+                    detail.push({ date: date, emp: emp, sched: sched, rec: rec, ev: ev });
+                }
+            });
+
+            s.absent = Math.max(0, s.expected - s.present);
+            s.hours = Math.round(s.hours * 10) / 10;
+            // 出勤率统一存百分比（0-100），页面 / 导出共用
+            s.rate = s.expected ? s.present / s.expected * 100 : null;
+            summary.push(s);
+        });
+
+        const visible = summary.filter(s => s.expected > 0 || s.present > 0 || s.rest > 0);
+        visible.sort((a, b) => {
+            const d = String(deptLabel(a.dept)).localeCompare(String(deptLabel(b.dept)), 'zh-CN');
+            return d || String(a.name).localeCompare(String(b.name), 'zh-CN');
+        });
+        detail.sort((a, b) => {
+            if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+            return String(a.emp.name).localeCompare(String(b.emp.name), 'zh-CN');
+        });
+
+        return { start: start, end: end, summary: visible, detail: detail };
+    }
+
+    function renderReport() {
+        const rep = lastReport;
+        if (!rep) return;
+        const rows = rep.summary;
+        const totals = { expected: 0, present: 0, absent: 0, late: 0, lateMin: 0, early: 0, earlyMin: 0, missing: 0, rest: 0, hours: 0 };
+        rows.forEach(s => {
+            totals.expected += s.expected; totals.present += s.present; totals.absent += s.absent;
+            totals.late += s.late; totals.lateMin += s.lateMin;
+            totals.early += s.early; totals.earlyMin += s.earlyMin;
+            totals.missing += s.missing; totals.rest += s.rest; totals.hours += s.hours;
+        });
+        const overall = totals.expected ? totals.present / totals.expected * 100 : null;
+
+        document.getElementById('repSub').textContent =
+            rep.start + ' 至 ' + rep.end + ' · ' + rows.length + ' 名员工 · 出勤率 ' + pctText(overall) +
+            '（按当前考勤规则统计；今日未打卡不计入应出勤）';
+
+        const stats = document.getElementById('repStats');
+        if (stats) {
+            stats.innerHTML =
+                statCard('员工数', rows.length) +
+                statCard('应出勤(人日)', totals.expected) +
+                statCard('实出勤(人日)', totals.present) +
+                statCard('出勤率', pctText(overall)) +
+                statCard('缺勤(人日)', totals.absent) +
+                statCard('迟到(次)', totals.late) +
+                statCard('早退(次)', totals.early) +
+                statCard('缺卡(次)', totals.missing);
+        }
+
+        document.getElementById('repBody').innerHTML = rows.map(s => {
+            const rate = s.rate;
+            const cls = rate === null ? '' : (rate >= 90 ? 'hi' : (rate >= 75 ? 'mid' : (rate >= 60 ? 'low' : 'bad')));
+            const w = rate === null ? 0 : Math.max(0, Math.min(100, rate));
+            return '<tr>' +
+                '<td><b>' + esc(s.name) + '</b><div class="sub">' + esc(s.eid) + '</div></td>' +
+                '<td>' + esc(deptLabel(s.dept)) + '</td>' +
+                '<td class="nowrap">' + esc(schedLabel(s.sched)) + '</td>' +
+                '<td>' + s.expected + '</td>' +
+                '<td>' + s.present + '</td>' +
+                '<td>' + s.absent + '</td>' +
+                '<td class="nowrap"><span class="rate ' + cls + '"><span style="width:' + w + '%"></span></span>' + pctText(rate) + '</td>' +
+                '<td>' + s.late + '</td>' +
+                '<td>' + s.lateMin + '</td>' +
+                '<td>' + s.early + '</td>' +
+                '<td>' + s.earlyMin + '</td>' +
+                '<td>' + s.missing + '</td>' +
+                '<td>' + fmtHours(s.hours) + '</td>' +
+                '</tr>';
+        }).join('') || emptyRow(13, '所选条件下暂无数据');
+
+        const foot = document.getElementById('repFoot');
+        if (foot) {
+            foot.innerHTML = rows.length ? (
+                '<tr style="background:var(--c-surface-2); font-weight:600;">' +
+                '<td colspan="3">合计</td>' +
+                '<td>' + totals.expected + '</td>' +
+                '<td>' + totals.present + '</td>' +
+                '<td>' + totals.absent + '</td>' +
+                '<td>' + pctText(overall) + '</td>' +
+                '<td>' + totals.late + '</td>' +
+                '<td>' + totals.lateMin + '</td>' +
+                '<td>' + totals.early + '</td>' +
+                '<td>' + totals.earlyMin + '</td>' +
+                '<td>' + totals.missing + '</td>' +
+                '<td>' + fmtHours(totals.hours) + '</td>' +
+                '</tr>'
+            ) : '';
+        }
+
+        document.getElementById('repCount').textContent =
+            '明细 ' + rep.detail.length + ' 条（含缺勤）；导出 Excel 含“考勤汇总 + 考勤明细”两个工作表。';
+        const wrap = document.getElementById('repDetailWrap');
+        if (wrap && wrap.style.display !== 'none') renderReportDetail();
+    }
+
+    window.toggleReportDetail = function () {
+        const wrap = document.getElementById('repDetailWrap');
+        const btn = document.getElementById('repDetailBtn');
+        const open = wrap.style.display === 'none';
+        wrap.style.display = open ? 'block' : 'none';
+        btn.innerHTML = open ? '<i class="bi bi-chevron-up"></i> 收起明细' : '<i class="bi bi-chevron-down"></i> 展开明细';
+        if (open) renderReportDetail();
+    };
+
+    function renderReportDetail() {
+        if (!lastReport) return;
+        const limit = 800;
+        const rows = lastReport.detail.slice(0, limit);
+        const html = rows.map(d => {
+            const r = d.rec || {};
+            return '<tr>' +
+                '<td class="nowrap">' + esc(d.date) + '</td>' +
+                '<td><b>' + esc(d.emp.name) + '</b><div class="sub">' + esc(d.emp.eid) + '</div></td>' +
+                '<td>' + esc(deptLabel(d.emp.dept)) + '</td>' +
+                '<td class="nowrap">' + esc(d.sched.start + '-' + d.sched.end) + '</td>' +
+                '<td>' + esc(r.checkIn || '--') + '</td>' +
+                '<td>' + esc(r.checkOut || '--') + '</td>' +
+                '<td>' + tagHtml(d.ev) + '</td>' +
+                '<td>' + (d.ev.lateMin || 0) + '</td>' +
+                '<td>' + (d.ev.earlyMin || 0) + '</td>' +
+                '<td>' + fmtHours(d.ev.hours) + '</td>' +
+                '</tr>';
+        }).join('');
+        document.getElementById('repDetailBody').innerHTML = html || emptyRow(10, '暂无明细');
+        if (lastReport.detail.length > limit) {
+            document.getElementById('repCount').textContent =
+                '明细共 ' + lastReport.detail.length + ' 条，页面仅显示前 ' + limit + ' 条，导出 Excel 包含全部。';
+        }
+    }
+
+    window.exportReport = function () {
+        if (typeof XLSX === 'undefined') return alert('Excel 插件尚未加载完毕，请稍后再试或检查网络。');
+        if (!lastReport || !lastReport.summary.length) return alert('当前条件下没有可导出的报表数据。');
+        try {
+            const rows = lastReport.summary;
+            const totals = { expected: 0, present: 0, absent: 0, late: 0, lateMin: 0, early: 0, earlyMin: 0, missing: 0, hours: 0 };
+            rows.forEach(s => {
+                totals.expected += s.expected; totals.present += s.present; totals.absent += s.absent;
+                totals.late += s.late; totals.lateMin += s.lateMin;
+                totals.early += s.early; totals.earlyMin += s.earlyMin;
+                totals.missing += s.missing; totals.hours += s.hours;
+            });
+            const overall = totals.expected ? totals.present / totals.expected * 100 : null;
+
+            const summaryAoa = [
+                ['TMS 考勤报表'],
+                ['统计区间', lastReport.start + ' 至 ' + lastReport.end, '', '生成时间', (window.TMS && TMS.util) ? TMS.util.dt(Date.now()) : new Date().toLocaleString()],
+                ['员工数', rows.length, '', '出勤率', pctText(overall)],
+                [],
+                ['姓名', '工号', '部门', '考勤规则', '应出勤(天)', '实出勤(天)', '缺勤(天)', '出勤率', '迟到(次)', '迟到(分钟)', '早退(次)', '早退(分钟)', '缺卡(次)', '工时合计(小时)']
+            ];
+            rows.forEach(s => {
+                summaryAoa.push([
+                    s.name, s.eid, deptLabel(s.dept), schedLabel(s.sched),
+                    s.expected, s.present, s.absent, pctText(s.rate),
+                    s.late, s.lateMin, s.early, s.earlyMin, s.missing, s.hours
+                ]);
+            });
+            summaryAoa.push([
+                '合计', '', '', '', totals.expected, totals.present, totals.absent,
+                pctText(overall), totals.late, totals.lateMin, totals.early, totals.earlyMin,
+                totals.missing, Math.round(totals.hours * 10) / 10
+            ]);
+
+            const detailAoa = [
+                ['日期', '姓名', '工号', '部门', '考勤规则', '上班', '下班', '状态', '迟到(分钟)', '早退(分钟)', '工时(小时)']
+            ];
+            lastReport.detail.forEach(d => {
+                const r = d.rec || {};
+                detailAoa.push([
+                    d.date, d.emp.name, d.emp.eid, deptLabel(d.emp.dept),
+                    d.sched.start + '-' + d.sched.end,
+                    r.checkIn || '', r.checkOut || '', d.ev.label,
+                    d.ev.lateMin || 0, d.ev.earlyMin || 0,
+                    d.ev.hours === null ? '' : d.ev.hours
+                ]);
+            });
+
+            const ws1 = XLSX.utils.aoa_to_sheet(summaryAoa);
+            ws1['!cols'] = [14, 12, 10, 26, 12, 12, 10, 10, 10, 12, 10, 12, 10, 14].map(w => ({ wch: w }));
+            ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }];
+            const ws2 = XLSX.utils.aoa_to_sheet(detailAoa);
+            ws2['!cols'] = [12, 14, 10, 10, 14, 10, 10, 18, 10, 10, 10].map(w => ({ wch: w }));
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws1, '考勤汇总');
+            XLSX.utils.book_append_sheet(wb, ws2, '考勤明细');
+            XLSX.writeFile(wb, 'TMS_Attendance_Report_' + lastReport.start + '_' + lastReport.end + '.xlsx');
+        } catch (e) {
+            console.error(e);
+            alert('导出失败，请检查浏览器是否禁用了文件下载功能。');
+        }
+    };
+
+    /* ==================================================================
+       管理员：考勤规则设置 + 设备管理
+       ================================================================== */
+    async function loadAdminView() {
+        if (!IS_ADMIN) return;
+        try {
+            await loadStatic(true);
+            renderAdmin();
+        } catch (e) {
+            console.warn(e);
+            toast('管理员数据读取失败', 'err');
+        }
+    }
+
+    function renderAdmin() {
+        renderDefaultForm();
+        renderSchedules();
+        renderDevices();
+    }
+
+    function renderDefaultForm() {
+        const s = normalizeSchedule(state.settings.default);
+        document.getElementById('defStart').value = s.start;
+        document.getElementById('defEnd').value = s.end;
+        document.getElementById('defLate').value = s.lateGrace;
+        document.getElementById('defEarly').value = s.earlyGrace;
+        document.getElementById('defDays').innerHTML = dayChipsHtml(s.workdays);
+    }
+
+    function dayChipsHtml(days) {
+        return DAY_ORDER.map(d =>
+            '<label class="dchip' + (days.indexOf(d) >= 0 ? ' on' : '') + '">' +
+            '<input type="checkbox" data-day="' + d + '"' + (days.indexOf(d) >= 0 ? ' checked' : '') + '>' +
+            '<span>' + DAY_NAMES[d] + '</span></label>').join('');
+    }
+
+    function checkedDays(container) {
+        if (!container) return [];
+        return Array.from(container.querySelectorAll('input[type="checkbox"]'))
+            .filter(i => i.checked).map(i => Number(i.dataset.day));
+    }
+
+    function renderSchedules() {
+        const emps = listEmployees();
+        const count = document.getElementById('schedCount');
+        if (count) count.textContent = '共 ' + emps.length + ' 人';
+        const tbody = document.getElementById('schedBody');
+        if (!tbody) return;
+        tbody.innerHTML = emps.map(emp => {
+            const s = effectiveSchedule(emp.eid);
+            const custom = isCustomSchedule(emp.eid);
+            return '<tr data-eid="' + esc(emp.eid) + '">' +
+                '<td><b>' + esc(emp.name) + '</b><div class="sub">' + esc(emp.eid) + ' · ' + esc(deptLabel(emp.dept)) + '</div></td>' +
+                '<td><input type="time" class="sch-start" value="' + s.start + '"></td>' +
+                '<td><input type="time" class="sch-end" value="' + s.end + '"></td>' +
+                '<td><div class="days">' + dayChipsHtml(s.workdays) + '</div></td>' +
+                '<td><input type="number" class="sch-late" min="0" max="120" value="' + s.lateGrace + '"></td>' +
+                '<td><input type="number" class="sch-early" min="0" max="120" value="' + s.earlyGrace + '"></td>' +
+                '<td><span class="tag ' + (custom ? 'bg-green' : 'tag-neutral') + '">' + (custom ? '自定义' : '默认') + '</span></td>' +
+                '<td class="nowrap"><button class="btn btn-sm" onclick="saveSchedule(this)">保存</button> ' +
+                '<button class="btn btn-outline btn-sm" onclick="resetSchedule(this)">默认</button></td>' +
+                '</tr>';
+        }).join('') || emptyRow(8, '暂无员工，请先在员工端绑定或扫码注册');
+    }
+
+    function renderDevices() {
+        const list = Object.keys(state.users).map(k => ({ did: k, u: state.users[k] })).filter(x => x.u);
+        const count = document.getElementById('deviceCount');
+        if (count) count.textContent = '共 ' + list.length + ' 台';
+        const tbody = document.getElementById('deviceBody');
+        if (!tbody) return;
+        tbody.innerHTML = list.map(x =>
+            '<tr data-device="' + esc(x.did) + '">' +
+            '<td><b>' + esc(x.u.name || '-') + '</b></td>' +
+            '<td>' + esc(x.u.eid || '-') + '</td>' +
+            '<td>' + esc(deptLabel(x.u.dept)) + '</td>' +
+            '<td class="nowrap"><span title="' + esc(x.did) + '">' + esc(String(x.did).slice(0, 18)) + (String(x.did).length > 18 ? '…' : '') + '</span></td>' +
+            '<td class="nowrap"><button class="btn btn-outline btn-sm" onclick="unbindDevice(this)">解绑</button></td>' +
+            '</tr>').join('') || emptyRow(5, '暂无绑定设备');
+    }
+
+    window.saveSchedule = async function (btn) {
+        if (!IS_ADMIN) return toast('仅管理员可修改考勤规则', 'err');
+        const tr = btn.closest('tr');
+        const eid = tr.dataset.eid;
+        const start = normTime(tr.querySelector('.sch-start').value, '');
+        const end = normTime(tr.querySelector('.sch-end').value, '');
+        if (!start || !end) return toast('请填写正确的上下班时间', 'err');
+        const days = checkedDays(tr.querySelector('.days'));
+        if (!days.length) return toast('请至少选择一个工作日', 'err');
+        const sched = {
+            start: start,
+            end: end,
+            workdays: days,
+            lateGrace: clampInt(tr.querySelector('.sch-late').value, 0, 120, 0),
+            earlyGrace: clampInt(tr.querySelector('.sch-early').value, 0, 120, 0)
+        };
+        try {
+            const key = schedKeyOf(eid);
+            await set(ref(db, 'tms/attendance/schedules/' + key), Object.assign({}, sched, {
+                eid: eid, updatedAt: Date.now(), by: actor()
+            }));
+            state.schedules[key] = Object.assign({}, sched, { eid: eid });
+            renderSchedules();
+            renderDevices();
+            toast('已保存 ' + eid + ' 的考勤规则');
+            auditLog('考勤设置', '员工考勤时间/' + eid, JSON.stringify(sched));
+        } catch (e) {
+            console.error(e);
+            toast('保存失败：' + e.message, 'err');
+        }
+    };
+
+    window.resetSchedule = async function (btn) {
+        if (!IS_ADMIN) return toast('仅管理员可修改考勤规则', 'err');
+        const tr = btn.closest('tr');
+        const eid = tr.dataset.eid;
+        if (!confirm('将 ' + eid + ' 的考勤规则恢复为默认规则？')) return;
+        try {
+            const key = schedKeyOf(eid);
+            await set(ref(db, 'tms/attendance/schedules/' + key), null);
+            delete state.schedules[key];
+            renderSchedules();
+            toast('已恢复默认规则');
+            auditLog('考勤设置', '员工考勤时间/' + eid, '恢复默认规则');
+        } catch (e) {
+            console.error(e);
+            toast('操作失败：' + e.message, 'err');
+        }
+    };
+
+    window.saveDefaultSchedule = async function () {
+        if (!IS_ADMIN) return toast('仅管理员可修改考勤规则', 'err');
+        const start = normTime(document.getElementById('defStart').value, '');
+        const end = normTime(document.getElementById('defEnd').value, '');
+        if (!start || !end) return toast('请填写正确的上下班时间', 'err');
+        const days = checkedDays(document.getElementById('defDays'));
+        if (!days.length) return toast('请至少选择一个工作日', 'err');
+        const sched = {
+            start: start,
+            end: end,
+            workdays: days,
+            lateGrace: clampInt(document.getElementById('defLate').value, 0, 120, 0),
+            earlyGrace: clampInt(document.getElementById('defEarly').value, 0, 120, 0)
+        };
+        try {
+            await update(ref(db, 'tms/attendance/settings'), {
+                default: sched, updatedAt: Date.now(), by: actor()
+            });
+            state.settings.default = sched;
+            renderDefaultForm();
+            renderSchedules();
+            toast('默认考勤规则已保存');
+            auditLog('考勤设置', '默认考勤规则', JSON.stringify(sched));
+        } catch (e) {
+            console.error(e);
+            toast('保存失败：' + e.message, 'err');
+        }
+    };
+
+    window.unbindDevice = async function (btn) {
+        if (!IS_ADMIN) return;
+        const tr = btn.closest('tr');
+        const did = tr.dataset.device;
+        const name = (tr.querySelector('b') || {}).textContent || did;
+        if (!confirm('解绑 ' + name + ' 的设备？解绑后该设备需要重新绑定。')) return;
+        try {
+            await set(ref(db, 'tms/attendance/users/' + did), null);
+            delete state.users[did];
+            renderSchedules();
+            renderDevices();
+            toast('已解绑设备');
+            auditLog('考勤设置', '解绑设备/' + did, name);
+        } catch (e) {
+            console.error(e);
+            toast('解绑失败：' + e.message, 'err');
+        }
+    };
+
+    /* ==================================================================
+       二维码 / 打印
+       ================================================================== */
+    window.showQR = function () {
+        const url = location.href.split('?')[0] + '?access=' + SECURE_KEY;
+        document.getElementById('qrPop').style.display = 'flex';
+        const box = document.getElementById('qrcode');
+        box.innerHTML = '';
+        new QRCode(box, { text: url, width: 200, height: 200 });
+    };
+
+    window.printView = function (mode) {
+        document.body.setAttribute('data-print', mode);
+        setTimeout(() => window.print(), 50);
+    };
+    window.addEventListener('afterprint', () => document.body.removeAttribute('data-print'));
+
+    /* 员工考勤规则中的日期星期选择：点击态是 CSS 的 :has，这里补兼容 */
+    document.addEventListener('change', e => {
+        const cb = e.target;
+        if (cb && cb.matches && cb.matches('.dchip input[type="checkbox"]')) {
+            const chip = cb.closest('.dchip');
+            if (chip) chip.classList.toggle('on', cb.checked);
+        }
+    });
+
+    /* 调试 / 自动化测试钩子（仅 ?__debug=1 或 tms_debug=1 时暴露） */
+    (function exposeDebug() {
+        let on = false;
+        try {
+            on = /[?&]__debug=1/.test(location.search) || sessionStorage.getItem('tms_debug') === '1';
+        } catch (e) { /* ignore */ }
+        if (!on) return;
+        window.__att = {
+            state: state,
+            evaluate: evaluate,
+            buildReport: buildReport,
+            normalizeSchedule: normalizeSchedule,
+            effectiveSchedule: effectiveSchedule,
+            schedKeyOf: schedKeyOf,
+            daysLabel: daysLabel
+        };
+    })();
 </script>
 </body>
 </html>
