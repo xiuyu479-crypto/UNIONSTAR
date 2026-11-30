@@ -204,17 +204,20 @@ TMS.session.requireLogin();</script>
                 if (orderId) {
                     const oSnap = await get(ref(db, 'tms/orders/' + orderId));
                     if (oSnap.exists()) {
-                        // 订单仍在进行中：归档到 completed_orders，再从 orders 移除
-                        const order = oSnap.val();
-                        await set(ref(db, 'tms/completed_orders/' + orderId), Object.assign({}, order, {
-                            archivedAt: order.archivedAt || Date.now()
-                        }));
-                        await remove(ref(db, 'tms/orders/' + orderId));
+                        // 一次原子写入：归档 + 删除在途订单 + 清理位置 + 回写派车单状态
+                        const payload = TMS.orders.archivePayload({
+                            orderId: orderId,
+                            order: oSnap.val(),
+                            dispatchMap: { [dispatchId]: dData }
+                        });
+                        await update(ref(db), payload);
+                    } else {
+                        // 订单已被其他端归档：只补派车单状态，不重复写归档
+                        await update(ref(db), { ['tms/dispatch/' + dispatchId + '/status']: 'completed' });
                     }
-                    // 若订单已不在 orders（说明已被其他端归档），则跳过，不重复写
+                } else {
+                    await update(ref(db), { ['tms/dispatch/' + dispatchId + '/status']: 'completed' });
                 }
-
-                await update(ref(db, 'tms/dispatch/' + dispatchId), { status: 'completed' });
                 alert("已完结");
                 // 刷新当前列表
                 if (typeof window.__activeStatus !== 'undefined' && window.__activeStatus && window.__activeStatus !== 'new') {

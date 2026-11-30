@@ -360,7 +360,8 @@ function calcFuel(){
 }
 [emptyKmEl, loadedKmEl, emptyFuelEl, loadedFuelEl].forEach(el => el.addEventListener('input', calcFuel));
 
-function genOrderId(){ return 'SRZM' + new Date().toISOString().replace(/[-:T]/g,'').slice(0,8) + '-' + Math.floor(Math.random()*90000+10000); }
+// 统一走 tms-core.js：本地时区日期 + 秒级时间 + 4 位随机，避免 UTC 日期错位
+function genOrderId(){ return TMS.orders.genId(); }
 
 function readForm(){
   const f = calcFuel();
@@ -480,21 +481,29 @@ saveDispatchBtn.addEventListener('click', async () => {
   if(!data.customer) { alert(langPack[lang].enterCustomer); return; }
   
   try {
-    // 1. 原功能：保存正式订单数据并初始化 statusStep 为 1
-    await set(ref(db, "tms/orders/" + data.orderId), { 
-        ...data, 
-        status: 'dispatched', 
-        statusStep: 1, 
-        startTime: Date.now() 
-    });
-    
-    // 2. 原功能：联动更新待发车项目的状态
-    if (dispatchOrderId) {
-      await update(ref(db, `tms/dispatch/${dispatchOrderId}`), { 
-        status: 'dispatched',
-        confirmedOrderId: data.orderId 
-      });
+    // 防覆盖：订单号若已存在，重新生成，避免覆盖已有订单（含费用、状态、时效记录）
+    let dupSnap = await get(ref(db, "tms/orders/" + data.orderId));
+    if (dupSnap.exists()) {
+      const freshId = genOrderId();
+      getEl('orderIdDisplay').innerText = freshId;
+      data.orderId = freshId;
+      dupSnap = await get(ref(db, "tms/orders/" + freshId));
+      if (dupSnap.exists()) { alert('订单号生成冲突，请重试。'); return; }
     }
+
+    // 一次原子写入：订单与派车单状态要么同时成功，要么同时失败
+    const payload = {};
+    payload["tms/orders/" + data.orderId] = {
+        ...data,
+        status: 'dispatched',
+        statusStep: 1,
+        startTime: Date.now()
+    };
+    if (dispatchOrderId) {
+      payload[`tms/dispatch/${dispatchOrderId}/status`] = 'dispatched';
+      payload[`tms/dispatch/${dispatchOrderId}/confirmedOrderId`] = data.orderId;
+    }
+    await update(ref(db), payload);
 
     // 3. 新功能：生成报告页面链接并弹窗展示
     const currentPath = window.location.pathname;

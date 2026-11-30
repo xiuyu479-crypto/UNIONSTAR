@@ -123,10 +123,16 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-const ORDERS_PATH = 'tms/orders';
-const COMPLETED_PATH = 'tms/completed_orders';
+const ORDERS_PATH = TMS.paths.ORDERS;
+const COMPLETED_PATH = TMS.paths.COMPLETED;
+const LOC_PATH = TMS.paths.LOCATIONS;
 const EXPANDED_KEY = 'tms_expanded_orders';
 const CUS_EXPANDED_KEY = 'tms_cus_expanded';
+
+// 位置独立订阅：新节点优先，历史订单内嵌的 location 字段自动回落
+let LOC_MAP = {};
+// 当前列表的订单索引，供位置更新时做局部 DOM 刷新
+const ORDER_INDEX = {};
 
 // lang setup
 let lang = localStorage.getItem('tms_lang') || 'zh';
@@ -219,6 +225,14 @@ onValue(ordersRef, snap=>{
   renderCustomers(grouped);
 });
 
+/* GPS 上报现在只改 tms/order_locations，不再写进订单树，
+   因此订单树只会在业务状态变化时触发上面的回调。
+   位置到达时仅局部替换位置行，避免重建整张客户卡片列表。 */
+onValue(ref(db, LOC_PATH), snap=>{
+  LOC_MAP = snap.val() || {};
+  refreshLocLines();
+});
+
 // group
 function groupByCustomer(data){
   const map = {};
@@ -238,6 +252,7 @@ function groupByCustomer(data){
 function renderCustomers(map){
   const container = document.getElementById('customers');
   container.innerHTML = '';
+  Object.keys(ORDER_INDEX).forEach(k => delete ORDER_INDEX[k]);
   const cusExpanded = getCusExpanded();
   Object.keys(map).sort().forEach(customer=>{
     const card = el('div','card');
@@ -252,6 +267,7 @@ function renderCustomers(map){
     const list = el('div','');
     list.style.display = cusExpanded.has(customer)?'block':'block'; // keep expanded by default
     map[customer].forEach(order=>{
+      ORDER_INDEX[order._id] = order;
       const frag = renderOrderRow(order);
       list.appendChild(frag);
     });
@@ -270,10 +286,12 @@ function renderCustomers(map){
 }
 
 // 位置监控：显示司机端上报的最后位置与更新时间
+// 取数优先级：tms/order_locations/{id} > 订单内嵌的旧 location 字段
 function locLineHtml(order) {
-  const loc = TMS.geo.parse(order.location);
+  const oid = escapeHtml(TMS.loc.keyOf(order));
+  const loc = TMS.loc.of(order, LOC_MAP);
   if (!loc) {
-    return '<div class="loc-line loc-none"><i class="bi bi-geo-alt"></i> ' + trans('位置', 'Location') + ': —</div>';
+    return '<div class="loc-line loc-none" data-loc-order="' + oid + '"><i class="bi bi-geo-alt"></i> ' + trans('位置', 'Location') + ': —</div>';
   }
   const mins = TMS.geo.minutesAgo(loc.at);
   let age = '';
@@ -284,12 +302,23 @@ function locLineHtml(order) {
     else age = trans(Math.floor(mins / 1440) + ' 天前', Math.floor(mins / 1440) + ' d ago');
   }
   const stale = mins !== null && mins > 30;
-  return '<div class="loc-line' + (stale ? ' stale' : '') + '">' +
+  return '<div class="loc-line' + (stale ? ' stale' : '') + '" data-loc-order="' + oid + '">' +
     '<i class="bi bi-geo-alt-fill"></i> ' + trans('位置', 'Location') + ': ' +
     '<b>' + TMS.geo.fmt(loc.lat, loc.lng) + '</b>' +
     '<span class="loc-time">· ' + TMS.util.dt(loc.at) + (age ? ' (' + age + ')' : '') + '</span>' +
     '<a href="' + TMS.geo.mapUrl(loc.lat, loc.lng) + '" target="_blank" rel="noopener">' + trans('地图', 'Map') + '</a>' +
     '</div>';
+}
+
+// 位置更新只替换对应行，不重建整张订单列表（保留展开状态与滚动位置）
+function refreshLocLines() {
+  document.querySelectorAll('[data-loc-order]').forEach(node => {
+    const order = ORDER_INDEX[node.getAttribute('data-loc-order')];
+    if (!order) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = locLineHtml(order);
+    if (tmp.firstElementChild) node.replaceWith(tmp.firstElementChild);
+  });
 }
 
 function renderOrderRow(order){
@@ -442,7 +471,22 @@ function renderOrderRow(order){
   backBtn.addEventListener('click', async (e)=>{ e.stopPropagation(); await advanceState(order, false); });
 
   // force archive
-  forceBtn.addEventListener('click', async (e)=>{ e.stopPropagation(); if(!confirm(trans('确认强制归档此订单？','Confirm force archive this order?'))) return; try{ const nowTs = now(); await set(ref(db, COMPLETED_PATH + '/' + order._id), Object.assign({}, order, {archivedAt: nowTs})); await remove(ref(db, ORDERS_PATH + '/' + order._id)); alert(trans('已强制归档','Force archived')); }catch(err){ console.error(err); alert(trans('归档失败','Archive failed')); } });
+  forceBtn.addEventListener('click', async (e)=>{
+    e.stopPropagation();
+    if(!confirm(trans('确认强制归档此订单？','Confirm force archive this order?'))) return;
+    try{
+      const dSnap = await get(ref(db, TMS.paths.DISPATCH));
+      const payload = TMS.orders.archivePayload({
+        orderId: order._id,
+        order: order,
+        status: 'Completed',
+        archivedAt: now(),
+        dispatchMap: dSnap.exists() ? (dSnap.val() || {}) : {}
+      });
+      await update(ref(db), payload);
+      alert(trans('已强制归档','Force archived'));
+    }catch(err){ console.error(err); alert(trans('归档失败','Archive failed')); }
+  });
 
   const frag = document.createDocumentFragment();
   frag.appendChild(row);
@@ -488,11 +532,19 @@ async function advanceState(order, forward=true){
 
   const updates = { statusStep: target, statusTimestamps: timestamps, durations: durations };
   try{
-    await update(ref(db, ORDERS_PATH + '/' + order._id), updates);
     if(target === STATES.length){
-      const completedRef = COMPLETED_PATH + '/' + order._id;
-      await set(ref(db, completedRef), Object.assign({}, order, updates, {archivedAt: nowTs}));
-      await remove(ref(db, ORDERS_PATH + '/' + order._id));
+      const dSnap = await get(ref(db, TMS.paths.DISPATCH));
+      const payload = TMS.orders.archivePayload({
+        orderId: order._id,
+        order: order,
+        updates: updates,
+        status: 'Completed',
+        archivedAt: nowTs,
+        dispatchMap: dSnap.exists() ? (dSnap.val() || {}) : {}
+      });
+      await update(ref(db), payload);
+    } else {
+      await update(ref(db, ORDERS_PATH + '/' + order._id), updates);
     }
   }catch(e){
     console.error('advanceState error', e);

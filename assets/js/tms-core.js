@@ -421,4 +421,100 @@
         }
     };
 
+/* ------------------------------------------------------------------
+   6. 数据路径 / 位置读写 / 订单号 / 归档
+   ------------------------------------------------------------------
+   背景与约定：
+   - 高频 GPS 上报原本写在 tms/orders/{id}/location，任何一次上报都会让
+     所有监听 tms/orders 根节点的页面收到回调并重建整份快照。
+     现改为写 tms/order_locations/{id}（与订单同 key、独立节点），
+     订单树只在业务状态变化时更新。
+   - 历史订单的 location 字段不迁移：读取时"新节点优先、旧字段回落"。
+   - 归档必须一次多路径原子 update，避免 set + remove 中途失败造成
+     订单重复或丢失，并同步回写派车单状态、清理位置节点。
+   ------------------------------------------------------------------ */
+var PATHS = TMS.paths = {
+    ORDERS: 'tms/orders',
+    COMPLETED: 'tms/completed_orders',
+    DISPATCH: 'tms/dispatch',
+    LOCATIONS: 'tms/order_locations'
+};
+
+var loc = TMS.loc = {
+    path: function (orderId) {
+        return PATHS.LOCATIONS + '/' + orderId;
+    },
+
+    // order 可来自订单快照（带 _id）或单条监听（带 orderId）
+    keyOf: function (order) {
+        if (!order) return '';
+        return String(order._id || order.orderId || '');
+    },
+
+    // 新位置节点优先，取不到时回落订单内旧字段（兼容历史数据）
+    of: function (order, map) {
+        var key = this.keyOf(order);
+        var fresh = map && key ? map[key] : null;
+        return geo.parse(fresh) || geo.parse(order && order.location);
+    }
+};
+
+var orders = TMS.orders = {
+    // 本地时区生成订单号：SRZM<YYYYMMDD>-<HHMMSS>-<4位36进制随机>
+    // 不使用 toISOString()，避免 UTC 把当地凌晨记到前一天。
+    genId: function (now) {
+        var d = new Date(Number(now) || Date.now());
+        var day = util.ymd(d.getTime()).replace(/-/g, '');
+        var hms = [d.getHours(), d.getMinutes(), d.getSeconds()]
+            .map(function (n) { return String(n).padStart(2, '0'); }).join('');
+        var rnd = Math.floor(Math.random() * 1679616).toString(36)
+            .padStart(4, '0').toUpperCase();
+        return 'SRZM' + day + '-' + hms + '-' + rnd;
+    },
+
+    // 从派车单表里反查关联派车单（兜底，订单自带 relDispatchId 时优先用）
+    findDispatchId: function (dispatchMap, orderId) {
+        var keys = Object.keys(dispatchMap || {});
+        for (var i = 0; i < keys.length; i++) {
+            var d = dispatchMap[keys[i]] || {};
+            if (d.confirmedOrderId === orderId) return keys[i];
+        }
+        return '';
+    },
+
+    /* 构造一次原子归档的 update 载荷（纯函数，便于单测）。
+       o = { orderId, order, updates, status, archivedAt, dispatchMap }
+       返回对象交给 update(ref(db), payload) 一次写入：
+         tms/completed_orders/{id}  归档快照
+         tms/orders/{id}            null（删除）
+         tms/order_locations/{id}   null（清理位置，避免孤儿节点）
+         tms/dispatch/{did}/status 'completed'（若可定位到派车单）
+    */
+    archivePayload: function (o) {
+        var cfg = o || {};
+        var orderId = String(cfg.orderId || '');
+        if (!orderId) return {};
+        var order = cfg.order || {};
+        var updates = cfg.updates || {};
+        var archivedAt = cfg.archivedAt || order.archivedAt || Date.now();
+        var dispatchId = String(order.relDispatchId || '') ||
+            this.findDispatchId(cfg.dispatchMap, orderId);
+
+        var snapshot = Object.assign({}, order, updates, {
+            archivedAt: archivedAt,
+            status: cfg.status || updates.status || order.status || 'Completed'
+        });
+        delete snapshot.location; // 位置是易失数据，归档快照不再内嵌
+
+        var payload = {};
+        payload[PATHS.COMPLETED + '/' + orderId] = snapshot;
+        payload[PATHS.ORDERS + '/' + orderId] = null;
+        payload[PATHS.LOCATIONS + '/' + orderId] = null;
+        if (dispatchId) {
+            payload[PATHS.DISPATCH + '/' + dispatchId + '/status'] = 'completed';
+        }
+        return payload;
+    }
+};
+
 })(window);

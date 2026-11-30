@@ -1031,8 +1031,13 @@ function rebuild() {
     recompute();
 }
 
+/* 实时首包到达标记：REST 冷启动只在首包超时未到时兜底，
+   避免每次进页面都把 3 棵全量数据重复拉两遍。 */
+const READY = { archived: false, orders: false, drivers: false };
+
 onValue(ref(db, 'tms/completed_orders'), snap => {
     RAW.archived = snap.val() || {};
+    READY.archived = true;
     rebuild();
 }, err => {
     console.warn('[timeliness] completed_orders 读取失败', err);
@@ -1042,30 +1047,39 @@ onValue(ref(db, 'tms/completed_orders'), snap => {
 
 onValue(ref(db, 'tms/orders'), snap => {
     RAW.live = snap.val() || {};
+    READY.orders = true;
     rebuild();
 }, err => {
     console.warn('[timeliness] orders 读取失败', err);
 });
 
-/* 现场网络差时实时连接首包可能很慢（现场实测可到十几秒），
-   这里先用 REST 拉一次"冷数据"垫底，随后 onValue 仍会接管实时更新。 */
+/* 现场网络差时实时连接首包可能很慢（现场实测可到十几秒）。
+   先等 3.5 秒，只对仍未拿到首包的路径用 REST 拉一次冷数据垫底；
+   实时首包到达后 onValue 会覆盖并继续接管更新。 */
 (function warmUp() {
     const base = firebaseConfig.databaseURL;
     const pull = path => fetch(base + '/' + path + '.json', { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null)).catch(() => null);
 
-    Promise.all([pull('tms/completed_orders'), pull('tms/orders'), pull('tms/drivers')])
-        .then(res => {
+    setTimeout(() => {
+        const jobs = [
+            READY.archived ? Promise.resolve(null) : pull('tms/completed_orders'),
+            READY.orders ? Promise.resolve(null) : pull('tms/orders'),
+            READY.drivers ? Promise.resolve(null) : pull('tms/drivers')
+        ];
+        Promise.all(jobs).then(res => {
             let touched = false;
-            if (res[0] && !Object.keys(RAW.archived).length) { RAW.archived = res[0]; touched = true; }
-            if (res[1] && !Object.keys(RAW.live).length) { RAW.live = res[1]; touched = true; }
-            if (res[2] && !Object.keys(DRIVER_DIR).length) { DRIVER_DIR = indexDrivers(res[2]); touched = true; }
+            if (res[0] && !READY.archived) { RAW.archived = res[0]; touched = true; }
+            if (res[1] && !READY.orders) { RAW.live = res[1]; touched = true; }
+            if (res[2] && !READY.drivers) { DRIVER_DIR = indexDrivers(res[2]); touched = true; }
             if (touched) rebuild();
         });
+    }, 3500);
 })();
 
 onValue(ref(db, 'tms/drivers'), snap => {
     DRIVER_DIR = indexDrivers(snap.val() || {});
+    READY.drivers = true;
     rebuild();
 });
 

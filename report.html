@@ -465,6 +465,8 @@ function render(data, type) {
    位置共享：司机打开本页即申请定位权限，页面运行期间持续上报
    - 只在有更新位置时写入（事务比对 at，避免旧位置覆盖新位置）
    - 60 秒或移动超过 300 米才上报，省流量也省电
+   - 写入 tms/order_locations/{id} 独立节点，不再写进订单树，
+     避免高频上报唤醒所有监听 tms/orders 的页面
    ============================================================ */
 const LOC_MIN_INTERVAL = 60 * 1000;
 const LOC_MIN_MOVE = 300;
@@ -598,7 +600,7 @@ function onLocError(err) {
 async function uploadLocation(p) {
     const at = p.at;
     try {
-        const res = await runTransaction(ref(db, `tms/orders/${orderId}/location`), (cur) => {
+        const res = await runTransaction(ref(db, TMS.loc.path(orderId)), (cur) => {
             const prevAt = cur ? Number(cur.at || 0) : 0;
             if (prevAt && prevAt >= at) return; // 云端已有更新的位置，放弃本次
             return {
@@ -797,17 +799,21 @@ async function confirmStep() {
     }
 
     try {
-        await update(ref(db, `tms/orders/${orderId}`), updatePayload);
-        // 关键修复：走完最后一步（司机端完成）即归档到 completed_orders，
-        // 与管理端 dynamic.html 的"归档并完结"保持一致，否则 completed/billing 永远看不到该订单
         if (target > currentFlow.length) {
-            const archivedOrder = Object.assign({}, currentOrderData, updatePayload, {
-                status: "Completed",
-                archivedAt: now
+            // 走完最后一步即归档：一次原子写入，避免 set + remove 中途失败导致订单重复/丢失
+            const dSnap = await get(ref(db, TMS.paths.DISPATCH));
+            const payload = TMS.orders.archivePayload({
+                orderId: orderId,
+                order: currentOrderData,
+                updates: updatePayload,
+                status: 'Completed',
+                archivedAt: now,
+                dispatchMap: dSnap.exists() ? (dSnap.val() || {}) : {}
             });
-            await set(ref(db, `tms/completed_orders/${orderId}`), archivedOrder);
-            await remove(ref(db, `tms/orders/${orderId}`));
+            await update(ref(db), payload);
             alert("订单已完结并归档");
+        } else {
+            await update(ref(db, `tms/orders/${orderId}`), updatePayload);
         }
     } catch (e) { alert("Error updating status."); }
 }
