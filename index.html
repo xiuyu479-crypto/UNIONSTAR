@@ -134,6 +134,97 @@ body {
     from { transform:scale(.65); }
     to   { transform:scale(1); }
 }
+
+/* 占位入口：右上角“待接入”角标 */
+.card-soon {
+    position:absolute;
+    top:9px;
+    right:9px;
+    padding:1px 8px;
+    border-radius:999px;
+    background:var(--c-warning-soft);
+    color:var(--c-warning);
+    border:1px solid #fde3bf;
+    font-size:11px;
+    font-weight:600;
+    line-height:18px;
+    letter-spacing:0;
+    pointer-events:none;
+    z-index:2;
+}
+
+/* 占位功能弹窗 */
+.tms-modal {
+    position:fixed;
+    inset:0;
+    z-index:9999;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    background:rgba(16,24,40,.45);
+    backdrop-filter:blur(4px);
+}
+.tms-modal.show { display:flex; }
+.tms-modal-card {
+    width:100%;
+    max-width:440px;
+    background:var(--c-surface);
+    border:1px solid var(--c-border);
+    border-radius:var(--r-lg);
+    box-shadow:var(--sh-3);
+    padding:26px 24px 22px;
+    text-align:center;
+    animation:modalIn .18s ease-out;
+}
+@keyframes modalIn {
+    from { transform:translateY(8px); opacity:.6; }
+    to   { transform:none; opacity:1; }
+}
+.tms-modal-icon {
+    width:52px;
+    height:52px;
+    margin:0 auto 12px;
+    border-radius:14px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--c-primary-soft);
+    color:var(--c-primary);
+    font-size:26px;
+}
+.tms-modal-card h3 {
+    margin:0 0 8px;
+    font-size:18px;
+}
+.tms-modal-desc {
+    margin:0 0 14px;
+    font-size:13px;
+    line-height:1.7;
+    color:var(--c-text-muted);
+}
+.tms-modal-list {
+    margin:0 0 16px;
+    padding:12px 14px;
+    list-style:none;
+    text-align:left;
+    background:var(--c-surface-2);
+    border:1px solid var(--c-border);
+    border-radius:var(--r);
+    font-size:13px;
+    color:var(--c-text-body);
+}
+.tms-modal-list li { display:flex; gap:8px; padding:4px 0; }
+.tms-modal-list li .bi { color:var(--c-primary); margin-top:2px; }
+.tms-modal-note {
+    margin-bottom:16px;
+    font-size:12px;
+    color:var(--c-warning);
+    background:var(--c-warning-soft);
+    border:1px solid #fde3bf;
+    border-radius:var(--r);
+    padding:8px 10px;
+}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assets/css/theme.css">
@@ -180,6 +271,12 @@ TMS.session.requireLogin();
     <div class="card" onclick="go('vehicles.html')" id="btn3">
         <i class="bi bi-car-front card-icon"></i>
         车辆档案
+    </div>
+    <!-- 占位入口：GPS 运营商 API 未接入，仅展示功能预告 -->
+    <div class="card" onclick="openDrivingModal()" id="btnDriving">
+        <span class="card-soon" id="drivingSoon">待接入</span>
+        <i class="bi bi-speedometer card-icon"></i>
+        行驶数据
     </div>
     <div class="card" onclick="go('oa.html')" id="btn4">
         <i class="bi bi-person-badge card-icon"></i>
@@ -235,6 +332,21 @@ TMS.session.requireLogin();
     </div>
 </div>
 
+<div class="tms-modal" id="drivingModal" onclick="closeDrivingModal()" role="dialog" aria-modal="true" aria-labelledby="dvTitle">
+    <div class="tms-modal-card" onclick="event.stopPropagation()">
+        <div class="tms-modal-icon"><i class="bi bi-speedometer"></i></div>
+        <h3 id="dvTitle">行驶数据</h3>
+        <p class="tms-modal-desc" id="dvDesc">对接 GPS 运营商 API，自动读取车辆每日行驶数据。接口尚未开通，当前为占位入口。</p>
+        <ul class="tms-modal-list">
+            <li><i class="bi bi-check2-circle"></i><span id="dvL1">每日行驶里程（KM）</span></li>
+            <li><i class="bi bi-check2-circle"></i><span id="dvL2">每日油耗（L / L·100km）</span></li>
+            <li><i class="bi bi-check2-circle"></i><span id="dvL3">每日怠速时长与车辆在线情况</span></li>
+        </ul>
+        <div class="tms-modal-note" id="dvNote">接口接入后，可按车辆 / 日期查询并导出每日行驶报表。</div>
+        <button class="btn" id="dvClose" onclick="closeDrivingModal()">知道了</button>
+    </div>
+</div>
+
 <script>
 let currentLang = localStorage.getItem('tms_lang') || "zh";
 
@@ -278,6 +390,23 @@ function go(url){
     window.location.href = url + '?lang=' + currentLang; 
 }
 
+// 行驶数据：GPS 运营商 API 尚未接入，先做占位说明弹窗
+function openDrivingModal(){
+    const m = document.getElementById('drivingModal');
+    if(!m) return;
+    m.classList.add('show');
+    document.body.style.overflow = 'hidden';
+}
+function closeDrivingModal(){
+    const m = document.getElementById('drivingModal');
+    if(!m) return;
+    m.classList.remove('show');
+    document.body.style.overflow = '';
+}
+document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape') closeDrivingModal();
+});
+
 // 按角色隐藏入口：修改记录仅管理员可见
 function applyRoleUI(){
     const role = TMS.session.role();
@@ -299,6 +428,15 @@ const langPack = {
         btn1:"派车单制作",
         btn2:"动态监控",
         btn3:"车辆档案",
+        btnDriving:"行驶数据",
+        btnDrivingSoon:"待接入",
+        drivingTitle:"行驶数据",
+        drivingDesc:"对接 GPS 运营商 API，自动读取车辆每日行驶数据。接口尚未开通，当前为占位入口。",
+        drivingL1:"每日行驶里程（KM）",
+        drivingL2:"每日油耗（L / L·100km）",
+        drivingL3:"每日怠速时长与车辆在线情况",
+        drivingNote:"接口接入后，可按车辆 / 日期查询并导出每日行驶报表。",
+        drivingClose:"知道了",
         btn4:"OA流程申请",
         btn5:"已完成订单记录",
         btn6:"车辆维护",
@@ -320,6 +458,15 @@ const langPack = {
         btn1:"Dispatch Order",
         btn2:"Dynamic Monitoring",
         btn3:"Vehicle Archive",
+        btnDriving:"Driving Data",
+        btnDrivingSoon:"Coming Soon",
+        drivingTitle:"Driving Data",
+        drivingDesc:"Connect to the GPS operator API to read daily vehicle driving data. The API is not available yet, so this is a placeholder entry.",
+        drivingL1:"Daily mileage (KM)",
+        drivingL2:"Daily fuel consumption (L / L·100km)",
+        drivingL3:"Daily idle time and vehicle online status",
+        drivingNote:"Once the API is connected, daily reports can be queried and exported by vehicle and date.",
+        drivingClose:"Got it",
         btn4:"Application Process",
         btn5:"Completed Orders",
         btn6:"Maintenance",
@@ -351,6 +498,7 @@ function applyLang(){
     updateCard("btn1", t.btn1, "truck");
     updateCard("btn2", t.btn2, "speedometer2");
     updateCard("btn3", t.btn3, "car-front");
+    updateCard("btnDriving", t.btnDriving, "speedometer");
     updateCard("btn4", t.btn4, "person-badge");
     updateCard("btn5", t.btn5, "file-earmark-text");
     updateCard("btn6", t.btn6, "tools");
@@ -367,6 +515,18 @@ function applyLang(){
 
     applyRoleUI();
 
+    // 占位入口“待接入”角标与弹窗文案
+    const soonEl = document.getElementById('drivingSoon');
+    if(soonEl) soonEl.textContent = t.btnDrivingSoon;
+    const setText = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
+    setText('dvTitle', t.drivingTitle);
+    setText('dvDesc', t.drivingDesc);
+    setText('dvL1', t.drivingL1);
+    setText('dvL2', t.drivingL2);
+    setText('dvL3', t.drivingL3);
+    setText('dvNote', t.drivingNote);
+    setText('dvClose', t.drivingClose);
+
     // 语言切换后同步刷新右上角角标的提示文案
     if (typeof renderBadges === 'function') renderBadges();
 }
@@ -374,9 +534,11 @@ function applyLang(){
 function updateCard(id, text, iconName){
     const el = document.getElementById(id);
     if(el){
-        // 保留右上角消息角标节点，语言切换重绘内容时不丢失
+        // 保留右上角消息角标 / “待接入”角标节点，语言切换重绘内容时不丢失
         const badge = el.querySelector('.card-badge');
+        const soon = el.querySelector('.card-soon');
         el.innerHTML = `<i class="bi bi-${iconName} card-icon"></i>${text}`;
+        if(soon) el.appendChild(soon);
         if(badge) el.appendChild(badge);
     }
 }
