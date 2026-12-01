@@ -36,8 +36,9 @@ export const clean = (obj) => {
 };
 
 async function expect(result) {
-  if (result.error) throw new Error(result.error.message || String(result.error));
-  return result.data;
+  const resolved = await result;
+  if (resolved && resolved.error) throw new Error(resolved.error.message || String(resolved.error));
+  return resolved ? resolved.data : null;
 }
 
 async function all(table, select = '*') {
