@@ -486,6 +486,18 @@
     let RATES = [];
     onValue(ref(db, 'tms/fx/rates'), snap => { RATES = TMS.fx.normalize(snap.val()); });
 
+    /* 自定义货币汇率（1 USD = ? 奈拉/先令/梅蒂卡尔/兰特/刚果法郎…） */
+    let CUR_RATES = {};
+    onValue(ref(db, 'tms/fx/currencies'), snap => { CUR_RATES = TMS.currencies.normalize(snap.val()); });
+
+    /* 金额折算 USD：ZMW 用发生时历史汇率，其他货币用自定义货币汇率 */
+    function toUSD(amount, unit, ts) {
+        return TMS.currencies.toUSD(amount, unit, {
+            zmwRate: TMS.fx.rateAt(RATES, ts),
+            rates: CUR_RATES
+        });
+    }
+
     /* 审计日志写入器（记录谁审批、谁修改） */
     TMS.audit.bind(p => push(ref(db, 'tms/audit_logs'), p));
 
@@ -502,6 +514,7 @@
             exportColumns: [
                 {key: 'driverName', header: '司机'},
                 {key: 'amount', header: '金额'},
+                {key: 'liters', header: '油量(L)', format: v => (Number(v) > 0 ? Number(v).toFixed(2) : '')},
                 {key: 'type', header: '类型'},
                 {key: 'remark', header: '备注'},
                 {key: 'createdStr', header: '申请时间'},
@@ -509,12 +522,15 @@
             ],
             render: (data) => `
                 <div class="info-row"><span class="label">司机:</span> <b>${esc(data.driverName || '-')}</b></div>
-                <div class="info-row"><span class="label">金额:</span> <span style="color:var(--c-warning);font-weight:bold">${amountLabel(data.amount, 'ZMW')}</span></div>
+                <div class="info-row"><span class="label">金额:</span> <span style="color:var(--c-warning);font-weight:bold">${amountLabel(data.amount, data.currency || 'ZMW')}</span></div>
+                ${(Number(data.liters) > 0)
+                    ? `<div class="info-row"><span class="label">油量:</span> <b style="color:var(--c-primary)">${Number(data.liters).toFixed(2)} L</b>${(Number(data.unitPrice) > 0) ? ` <span style="color:#888">× ${Number(data.unitPrice).toFixed(2)} ${esc(data.currency || 'ZMW')}/L</span>` : ''}</div>`
+                    : ''}
                 <div class="info-row"><span class="label">类型:</span> ${esc(data.type || '-')}</div>
                 <div class="info-row"><span class="label">备注:</span> ${esc(data.remark || '-')}</div>
                 ${data.orderId ? `<div class="info-row"><span class="label">关联订单:</span> <b>${esc(data.orderId)}</b>${data.plate ? ' · ' + esc(data.plate) : ''}</div>` : '<div class="info-row"><span class="label">关联订单:</span> <span style="color:var(--c-warning)">无（旧数据，无法计入订单）</span></div>'}
                 ${data.appliedAt
-                    ? `<div class="info-row"><span class="label">订单费用:</span> <span style="color:var(--c-success);font-weight:bold"><i class="bi bi-check-circle"></i> 已计入${data.appliedTo === 'completed' ? '已完成订单' : '订单'}的路上费用</span></div>`
+                    ? `<div class="info-row"><span class="label">订单费用:</span> <span style="color:var(--c-success);font-weight:bold"><i class="bi bi-check-circle"></i> 已计入${data.appliedTo === 'completed' ? '已完成订单' : '订单'}的路上费用${(Number(data.liters) > 0) ? ' · 额外油量 ' + Number(data.liters).toFixed(2) + ' L' : ''}</span></div>`
                     : (data.status === 'approved'
                         ? `<div class="info-row"><span class="label">订单费用:</span> <span style="color:var(--c-danger)">未计入${data.applyError ? '：' + esc(data.applyError) : ''}</span>
                              <button class="btn" style="padding:2px 8px;font-size:11px;margin-left:6px" onclick="retryApply('${data.id}')">重新计入</button></div>`
@@ -661,7 +677,7 @@
     function amountLabel(amount, fallbackCurrency) {
         const s = String(amount ?? '').trim();
         if (!s) return '-';
-        if (/usd|zmw/i.test(s)) return s;
+        if (/(USD|ZMW|NGN|TZS|MZN|ZAR|CDF)/i.test(s)) return s;
         return `${s} ${fallbackCurrency || 'ZMW'}`;
     }
 
@@ -1014,15 +1030,25 @@
         const orderId = rec.orderId;
         if (!orderId) return { applied: false, msg: '该申请未关联订单号（旧数据），无法计入' };
 
-        const parsed = TMS.util.parseAmount(rec.amount, 'ZMW');
+        const parsed = TMS.util.parseAmount(rec.amount, rec.currency || 'ZMW');
         if (!parsed.amount) return { applied: false, msg: '金额无法识别' };
 
         const ts = Number(rec.timestamp) || Date.now();
         const rate = TMS.fx.rateAt(RATES, ts);
+
+        // 油量：司机端燃油申请带 liters / unitPrice，审批通过后作为"额外油量"计入订单
+        let liters = TMS.util.num(rec.liters);
+        const unitPrice = TMS.util.num(rec.unitPrice);
+        if (!(liters > 0) && unitPrice > 0 && parsed.amount > 0) liters = parsed.amount / unitPrice;
+        const isFuel = TMS.fuel.isFuelName(rec.type) || liters > 0;
+
         const item = {
             name: rec.type || '司机费用',
             amount: parsed.amount,
-            currency: parsed.unit,
+            // 金额串里没写币种时，用司机端单独提交的 currency 兜底
+            currency: (rec.amount && /(USD|ZMW|NGN|TZS|MZN|ZAR|CDF)/i.test(String(rec.amount)))
+                ? parsed.unit
+                : String(rec.currency || parsed.unit || 'ZMW').toUpperCase(),
             remark: rec.remark || '',
             ts: ts,
             source: 'oa',
@@ -1031,8 +1057,15 @@
             plate: rec.plate || '',
             by: userName,
             rate: rate,
-            usd: parsed.unit === 'USD' ? parsed.amount : parsed.amount / rate
+            usd: 0
         };
+        // 币种可能不是 ZMW（司机在周边国家加油），统一按自定义货币折算成 USD 快照
+        item.usd = toUSD(item.amount, item.currency, ts);
+        if (isFuel) {
+            item.isFuel = true;
+            item.liters = Math.round(liters * 100) / 100;
+            if (unitPrice > 0) item.unitPrice = unitPrice;
+        }
 
         const targets = [
             { root: 'tms/orders/' + orderId, where: 'orders' },
@@ -1086,9 +1119,11 @@
         status: '状态', applicant: '申请人', driverName: '司机', category: '费用类别', type: '费用类型',
         amount: '金额', currency: '币种', date: '记录日期', vehicle: '车辆', reason: '理由', purpose: '目的',
         dept: '部门', days: '天数', startDate: '开始时间', endDate: '结束时间', plate: '车牌', orderId: '关联订单',
-        remark: '备注', createdStr: '申请时间', approver: '审批人', approveRemark: '审批意见', approveTime: '审批时间'
+        remark: '备注', createdStr: '申请时间', approver: '审批人', approveRemark: '审批意见', approveTime: '审批时间',
+        liters: '油量 (L)', unitPrice: '单价'
     };
-    const PREFERRED_KEYS = ['status', 'applicant', 'driverName', 'category', 'type', 'amount', 'currency', 'date',
+    const PREFERRED_KEYS = ['status', 'applicant', 'driverName', 'category', 'type', 'amount', 'currency',
+        'liters', 'unitPrice', 'date',
         'vehicle', 'reason', 'purpose', 'dept', 'days', 'startDate', 'endDate', 'plate', 'orderId', 'remark',
         'createdStr', 'approver', 'approveRemark', 'approveTime'];
 

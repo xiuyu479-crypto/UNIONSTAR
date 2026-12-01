@@ -21,6 +21,14 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f5f7fb;margin:0;color:#2
 .loc-line.loc-none{color:#999}
 .loc-line .loc-time{color:#7a8794}
 .loc-line a{color:var(--c-primary);text-decoration:underline;font-weight:600}
+/* --- 油量：预设（派车单）/ 额外（OA 审批通过） --- */
+.fuel-line{font-size:12px;color:#4a5568;margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fuel-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;
+  background:var(--c-primary-soft);border:1px solid var(--c-primary-soft-border);color:var(--c-primary);font-weight:700}
+.fuel-chip.extra{background:var(--c-warning-soft);border-color:#f6dfb8;color:var(--c-warning)}
+.fuel-chip.over{background:var(--c-danger-soft);border-color:#fbd5d1;color:var(--c-danger)}
+.fuel-chip.zero{background:#f2f4f7;border-color:#e4e7ec;color:#8a94a6;font-weight:600}
+.fuel-line .fuel-note{color:#946200;font-weight:600}
 .controls{display:flex;gap:8px;align-items:center;flex:0 0 auto;margin-left:12px}
 .smallBtn{padding:6px 8px;border-radius:6px;border:none;cursor:pointer;background:#eee}
 .nextBtn{background:var(--c-success);color:#fff}
@@ -245,7 +253,7 @@ function groupByCustomer(data){
     order.statusStep = order.statusStep || 1;
     order.statusTimestamps = order.statusTimestamps || order.statusTimestamps || {};
     order.durations = order.durations || {};
-    order.expenses = order.expenses || order.expenses || [];
+    order.expenses = TMS.fuel.expenses(order);
     const key = order.customer || '未命名客户';
     if(!map[key]) map[key]=[];
     map[key].push(order);
@@ -325,6 +333,36 @@ function refreshLocLines() {
   });
 }
 
+/* 油量：预设来自派车单（fuelPreset / fuelTotal），额外来自 OA 审批通过的燃油费用（liters）
+   两者都直接读订单树，OA 审批回写后 onValue 会即时刷新 */
+function fuelL(l) {
+  const n = Number(l) || 0;
+  return n.toFixed(2) + ' L';
+}
+
+function fuelLineHtml(order) {
+  const f = TMS.fuel.summary(order);
+  const presetCls = f.presetL > 0 ? 'fuel-chip' : 'fuel-chip zero';
+  const extraCls = f.extraL > 0 ? 'fuel-chip extra' : 'fuel-chip zero';
+  let note = '';
+  if (f.over) {
+    note = '<span class="fuel-note"><i class="bi bi-exclamation-triangle"></i> ' +
+      trans('超油 +' + f.overL.toFixed(2) + ' L (' + (f.overPct * 100).toFixed(0) + '%)',
+        'Over +' + f.overL.toFixed(2) + ' L (' + (f.overPct * 100).toFixed(0) + '%)') + '</span>';
+  } else if (f.hasBaseline && f.actualL > 0) {
+    note = '<span style="color:#2f6f4f">' + trans('在基准内', 'Within standard') + '</span>';
+  }
+  return '<div class="fuel-line" data-fuel-order="' + escapeHtml(TMS.loc.keyOf(order)) + '">' +
+    '<i class="bi bi-fuel-pump"></i>' +
+    '<span class="' + presetCls + '" title="' + trans('派车单填写的预设油量', 'Preset fuel from dispatch order') + '">' +
+    trans('预设油量', 'Preset') + ' ' + fuelL(f.presetL) + '</span>' +
+    '<span class="' + extraCls + '" title="' + trans('OA 审批通过的额外加油量', 'Approved extra fuel from OA') + '">' +
+    trans('额外油量', 'Extra') + ' ' + fuelL(f.extraL) + '</span>' +
+    (f.hasBaseline ? '<span style="color:#7a8794">' + trans('基准', 'Std') + ' ' + fuelL(f.standardL) + '</span>' : '') +
+    note +
+    '</div>';
+}
+
 function renderOrderRow(order){
   const STATES = getStates(order.orderType);
   const row = el('div','orderRow');
@@ -335,7 +373,7 @@ function renderOrderRow(order){
   const pickup = order.pickupAddr || order.loadAddr || '';
   const dropoff = order.dropoffAddr || '';
   const typeTag = order.orderType === 'domestic' ? `<span class="order-type-tag">${trans('境内','Domestic')}</span>` : `<span class="order-type-tag">${trans('跨境','Cross-Border')}</span>`;
-  const meta = el('div','meta', '<div><strong>'+escapeHtml(plateText)+'</strong>' + typeTag + ' &nbsp; <span style="color:#666">'+escapeHtml(order.driver||'')+'</span></div><div style="font-size:12px;color:#444">'+escapeHtml(pickup)+' → '+escapeHtml(dropoff)+'</div>' + locLineHtml(order));
+  const meta = el('div','meta', '<div><strong>'+escapeHtml(plateText)+'</strong>' + typeTag + ' &nbsp; <span style="color:#666">'+escapeHtml(order.driver||'')+'</span></div><div style="font-size:12px;color:#444">'+escapeHtml(pickup)+' → '+escapeHtml(dropoff)+'</div>' + locLineHtml(order) + fuelLineHtml(order));
   info.appendChild(tag); info.appendChild(meta);
   row.appendChild(info);
 
@@ -428,7 +466,22 @@ function renderOrderRow(order){
     const arr = order.expenses || [];
     if(!arr.length) { expList.innerHTML = '<div class="empty">'+trans('暂无费用','No Expenses')+'</div>'; return; }
     arr.forEach(it=>{
-      const ei = el('div','expenseItem','<div>'+escapeHtml(it.name)+'</div><div>'+escapeHtml(it.amount||0)+'</div>');
+      const liters = TMS.fuel.litersOf(it);
+      const cur = String(it.currency || '').toUpperCase();
+      const isOA = it.source === 'oa';
+      const sub = [
+        isOA ? trans('OA 审批', 'OA approved') : '',
+        TMS.util.dt(it.ts || it.time) || '',
+        it.remark ? escapeHtml(String(it.remark).slice(0, 40)) : ''
+      ].filter(Boolean).join(' · ');
+      const right = escapeHtml(String(it.amount != null ? it.amount : 0)) +
+        (cur ? ' <span style="color:#8a94a6">' + escapeHtml(cur) + '</span>' : '') +
+        (liters > 0 ? '<div style="font-size:11px;color:var(--c-warning);font-weight:700">' + liters.toFixed(2) + ' L</div>' : '');
+      const ei = el('div','expenseItem',
+        '<div style="min-width:0"><div>' + escapeHtml(it.name || '-') +
+        (liters > 0 ? ' <span class="fuel-chip extra" style="font-size:10px">' + trans('燃油', 'Fuel') + '</span>' : '') +
+        '</div>' + (sub ? '<div style="font-size:11px;color:#8a94a6">' + sub + '</div>' : '') + '</div>' +
+        '<div style="text-align:right;white-space:nowrap">' + right + '</div>');
       expList.appendChild(ei);
     });
   }

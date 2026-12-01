@@ -344,6 +344,22 @@
             </select>
         </div>
 
+        <div class="form-row" id="fuelRow" style="display:none;">
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1">
+                    <label class="form-label">Fuel Volume 油量 (L)</label>
+                    <input type="number" class="modal-input" id="expFuelLiters" placeholder="0" min="0" step="0.01" inputmode="decimal">
+                </div>
+                <div style="flex:1">
+                    <label class="form-label">Unit Price 单价 / L</label>
+                    <input type="number" class="modal-input" id="expUnitPrice" placeholder="0.00" min="0" step="0.0001" inputmode="decimal">
+                </div>
+            </div>
+            <div style="font-size:11px;color:#888;margin-top:6px">
+                填写油量与单价后自动计算金额；审批通过后油量进入动态监控的「额外油量」。
+            </div>
+        </div>
+
         <div class="form-row" style="display:flex; gap:10px;">
             <div style="flex:1">
                 <label class="form-label">Amount (金额)</label>
@@ -707,16 +723,64 @@ document.getElementById('submitIssue').onclick = async () => {
 
 // --- Expense Reporting Logic (New) ---
 const expModal = document.getElementById('expenseModal');
-document.getElementById('openExpenseModal').onclick = () => { expModal.style.display = 'flex'; };
+const expTypeEl = document.getElementById('expType');
+const fuelRowEl = document.getElementById('fuelRow');
+const fuelLitersEl = document.getElementById('expFuelLiters');
+const unitPriceEl = document.getElementById('expUnitPrice');
+const expAmountEl = document.getElementById('expAmount');
+const expCurrencyEl = document.getElementById('expCurrency');
+
+/* 燃油费用：多一个"油量(L)"输入，配合单价自动算金额
+   —— 其他费用类型保持原样（只有金额 + 货币） */
+const isFuelType = () => /fuel|燃油/i.test(expTypeEl.value || '');
+
+function syncFuelRow() {
+    const on = isFuelType();
+    fuelRowEl.style.display = on ? 'block' : 'none';
+    if (!on) {
+        fuelLitersEl.value = '';
+        unitPriceEl.value = '';
+    }
+    reCalcFuelAmount();
+}
+
+function reCalcFuelAmount() {
+    if (!isFuelType()) return;
+    const liters = parseFloat(fuelLitersEl.value) || 0;
+    const price = parseFloat(unitPriceEl.value) || 0;
+    if (liters > 0 && price > 0) {
+        expAmountEl.value = (Math.round(liters * price * 100) / 100).toFixed(2);
+    }
+}
+
+expTypeEl.addEventListener('change', syncFuelRow);
+fuelLitersEl.addEventListener('input', reCalcFuelAmount);
+unitPriceEl.addEventListener('input', reCalcFuelAmount);
+
+document.getElementById('openExpenseModal').onclick = () => {
+    syncFuelRow();
+    expModal.style.display = 'flex';
+};
 document.getElementById('closeExpenseModal').onclick = () => { expModal.style.display = 'none'; };
 
 document.getElementById('submitExpense').onclick = async () => {
-    const type = document.getElementById('expType').value;
-    const amount = document.getElementById('expAmount').value;
-    const currency = document.getElementById('expCurrency').value;
+    const type = expTypeEl.value;
+    const fuel = isFuelType();
+    const currency = expCurrencyEl.value;
     const remark = document.getElementById('expRemark').value;
 
-    if(!amount) { alert("Please enter amount."); return; }
+    let liters = fuel ? (parseFloat(fuelLitersEl.value) || 0) : 0;
+    let unitPrice = fuel ? (parseFloat(unitPriceEl.value) || 0) : 0;
+    let amount = parseFloat(expAmountEl.value) || 0;
+
+    // 燃油：只填了油量 + 单价时自动补金额；只填了金额 + 单价时反推油量
+    if (fuel) {
+        if (!amount && liters > 0 && unitPrice > 0) amount = Math.round(liters * unitPrice * 100) / 100;
+        if (!liters && amount > 0 && unitPrice > 0) liters = Math.round(amount / unitPrice * 100) / 100;
+    }
+
+    if (!amount) { alert(fuel ? "Please enter fuel volume / amount." : "Please enter amount."); return; }
+    if (fuel && !liters) { alert("Please enter fuel volume (L).\n请填写油量(L)。"); return; }
 
     // 自动判断司机名称（优先取 Order 数据中的 driverName，没有则用车牌号代替）
     const driverName = currentOrderData.driverName || currentOrderData.tractor || "Unknown Driver";
@@ -726,26 +790,33 @@ document.getElementById('submitExpense').onclick = async () => {
         plate: currentOrderData.tractor || "N/A", // 附带车牌号
         orderId: orderId, // 关联订单号
         amount: amount + " " + currency, // 例如: 500 ZMW
+        amountValue: amount,
+        currency: currency,
         type: type,
         remark: remark,
         status: 'pending', // 初始状态为待审批
         timestamp: Date.now(),
         createdStr: new Date().toLocaleString()
     };
+    // 燃油单：油量(L)与单价一并上报，审批通过后计入"额外油量"
+    if (fuel) {
+        payload.liters = liters;
+        payload.unitPrice = unitPrice;
+        payload.isFuel = true;
+    }
 
     try {
         // 写入到 OA 模块监听的路径
         await push(ref(db, 'tms/oa/driver_expenses'), payload);
-        
-        // 同时也把这个费用记录写回 Order 详情里备份 (可选，方便在订单里查看)
-        // const orderExp = currentOrderData.expenses || [];
-        // orderExp.push(payload);
-        // await update(ref(db, `tms/orders/${orderId}`), { expenses: orderExp });
 
-        document.getElementById('expAmount').value = "";
+        expAmountEl.value = "";
+        fuelLitersEl.value = "";
+        unitPriceEl.value = "";
         document.getElementById('expRemark').value = "";
         expModal.style.display = 'none';
-        alert("Expense Request Sent! Waiting for Approval.\n费用已申请，等待审批。");
+        alert(fuel
+            ? "Fuel request sent! Waiting for approval.\n燃油申请已提交，等待审批（审批后计入额外油量）。"
+            : "Expense Request Sent! Waiting for Approval.\n费用已申请，等待审批。");
     } catch (e) {
         alert("Error sending request: " + e.message);
     }

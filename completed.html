@@ -34,6 +34,26 @@ tr:hover{background:#fcfdfe}
 .extra-input-group { display: flex; align-items: center; gap: 4px; }
 .input-mini { width: 55px; padding: 4px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; }
 .btn-save { padding: 4px 6px; background: var(--ok); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px; }
+
+/* 路上费用明细（OA 回写 + 调度手工录入）：默认展开前 2 条，其余折叠 */
+.exp-cell { min-width: 190px; }
+.exp-head { font-size: 12px; color: #444; margin-bottom: 3px; }
+.exp-head small { color: #888; font-weight: 400; }
+.exp-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 1.5;
+    padding: 1px 0; border-bottom: 1px dashed #f2f4f7; }
+.exp-line:last-child { border-bottom: none; }
+.exp-name { color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 132px; }
+.exp-amt { color: #333; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.exp-rest { max-height: 168px; overflow-y: auto; padding-right: 2px; }
+.exp-toggle { margin-top: 4px; padding: 2px 7px; border: 1px solid #d0d7e2; background: #f8fafc;
+    color: var(--accent); border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.exp-toggle:hover { background: #eef4ff; }
+.oa-badge { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 9px; font-weight: 700;
+    background: #e8f0fe; color: var(--accent); vertical-align: middle; }
+.fuel-badge { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 9px; font-weight: 700;
+    background: #fff4e5; color: #b45309; vertical-align: middle; }
+.badge-over { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700;
+    background: #ffebee; color: var(--bad); vertical-align: middle; }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assets/css/theme.css">
@@ -61,7 +81,8 @@ TMS.session.requireRole(['admin']);
       <span><i class="bi bi-currency-exchange"></i> 兜底汇率(无历史记录时):</span>
       <input type="number" id="exRate" class="input-s" value="20" step="0.1">
     </div>
-    <div style="color:#999; font-size:12px">提示：修改参数后点击“查询”刷新计算。其他费用修改后请点击“存”。</div>
+    <div style="color:#999; font-size:12px">提示：修改参数后点击“查询”刷新计算。其他费用修改后请点击“存”。<br>
+      油量口径（预设 / 额外 / 超油）与「时效统计 → 油耗指标」共用同一份基准；司机端 OA 审批通过的燃油费用会按发生时汇率折算 USD 落在「OA/路上明细」列（额外加油走现金费用，故不再重复计入燃油成本）。</div>
   </div>
 
   <div class="filterCard">
@@ -130,6 +151,20 @@ onValue(ref(db, 'tms/fx/rates'), (snap) => {
     render();
 });
 
+// 自定义货币汇率（1 USD = ? 奈拉 / 先令 / 梅蒂卡尔 / 兰特 / 刚果法郎），司机在周边国家加油时会用到
+let CUR_RATES = {};
+onValue(ref(db, 'tms/fx/currencies'), (snap) => {
+    CUR_RATES = TMS.currencies.normalize(snap.val());
+    render();
+});
+
+// 油耗基准（与"时效统计 → 油耗指标"共用同一份云端配置）
+let fuelCfg = TMS.fuel.setConfig(null);
+onValue(ref(db, 'tms/timeliness/fuel'), (snap) => {
+    fuelCfg = TMS.fuel.setConfig(snap.val() || {});
+    render();
+});
+
 let allOrders = {};
 let allDispatch = {}; // 新增：用于存储原始派车单数据以回溯费用
 let dispatchByOrder = {}; // confirmedOrderId -> dispatch（旧订单没存 relDispatchId）
@@ -149,23 +184,38 @@ function rateOf(ts) {
 }
 
 // 路上费用明细（OA 审批回写 + 调度手工录入）
+// 口径：每条按自身发生时的汇率折算成 USD（OA 回写时已快照 usd / rate，优先用快照）
 function collectExpenses(o) {
-    const raw = o.expenses;
-    const list = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
-    let usd = 0, count = 0;
-    const detail = [];
+    const list = TMS.fuel.expenses(o);
+    let usd = 0, count = 0, liters = 0;
+    const items = [];
     list.forEach(e => {
         if (!e) return;
         const ts = Number(e.ts || e.time) || Number(o.archivedAt) || Date.now();
         const r = Number(e.rate) || rateOf(ts);
-        const unit = (e.currency || 'ZMW').toUpperCase();
+        const unit = String(e.currency || 'ZMW').toUpperCase();
         const amt = Number(e.amount) || 0;
-        const u = (e.usd !== undefined && e.usd !== null && e.usd !== '') ? Number(e.usd) : (unit === 'USD' ? amt : amt / r);
+        const u = (e.usd !== undefined && e.usd !== null && e.usd !== '')
+            ? Number(e.usd)
+            : TMS.currencies.toUSD(amt, unit, { zmwRate: r, rates: CUR_RATES });
+        const isFuel = TMS.fuel.isFuelExpense(e);
+        const fl = isFuel ? TMS.fuel.litersOf(e) : 0;
         usd += u;
         count++;
-        detail.push(`${e.name || '费用'} ${amt} ${unit}${e.source === 'oa' ? ' (OA)' : ''}`);
+        liters += fl;
+        items.push({
+            name: e.name || e.type || '费用',
+            amount: amt,
+            currency: unit,
+            usd: u,
+            rate: r,
+            isOA: e.source === 'oa',
+            isFuel: isFuel,
+            liters: fl,
+            ts: ts
+        });
     });
-    return { usd, count, detail };
+    return { usd, count, items, liters };
 }
 
 // 核心财务计算逻辑
@@ -173,6 +223,7 @@ function computeFinance(o) {
     // 历史汇率优先：按订单归档时间取当时的汇率
     const rate = rateOf(Number(o.archivedAt) || Number(o.startTime));
     const fPrice = Number(fuelPriceIn.value) || 1.17;
+    const fxOpts = { zmwRate: rate, rates: CUR_RATES };
 
     // --- 修复逻辑开始：回溯数据 ---
     // 如果订单本身缺少财务数据(fRate/fTrip)，尝试通过 relDispatchId 从原始派车记录(allDispatch)中查找
@@ -183,30 +234,30 @@ function computeFinance(o) {
     } else if (o.orderId && dispatchByOrder[o.orderId]) {
         dData = dispatchByOrder[o.orderId];
     }
-    
+
     // 1. 运费读取 (优先读取订单本身，若无则读取回溯的派车单数据)
     const fRateObj = o.fRate || dData.fRate || {};
     const revVal = Number(fRateObj.val || o.totalFee || 0);
     const revUnit = fRateObj.unit || 'USD';
-    const revenueUSD = (revUnit === 'ZMW') ? (revVal / rate) : revVal;
+    const revenueUSD = TMS.currencies.toUSD(revVal, revUnit, fxOpts);
 
     // 2. 路上费用折算 (Trip Money + Bonus + 司机津贴)
     const fTripObj = o.fTrip || dData.fTrip || {};
     const tripVal = Number(fTripObj.val || o.tripMoney || 0);
     const tripUnit = fTripObj.unit || 'ZMW';
-    
+
     const fBonusObj = o.fBonus || dData.fBonus || {};
     const bonusVal = Number(fBonusObj.val || 0);
     const bonusUnit = fBonusObj.unit || 'ZMW';
-    
+
     // 司机津贴(allowance)：业务口径已确认为【额外津贴】，与 Trip Money / Bonus 相加
     //（不替代 fTrip，两者是不同性质的钱，故此处不做二选一）
     // 单位固定为 ZMW（派车单无单位选择框，PDF 表头亦标注 ZMW），一律按当时汇率折 USD
     const allowanceVal = Number(o.allowance || 0);
-    const allowanceUSD = allowanceVal / rate;
+    const allowanceUSD = TMS.currencies.toUSD(allowanceVal, 'ZMW', fxOpts);
 
-    const tripUSD = (tripUnit === 'ZMW') ? (tripVal / rate) : tripVal;
-    const bonusUSD = (bonusUnit === 'ZMW') ? (bonusVal / rate) : bonusVal;
+    const tripUSD = TMS.currencies.toUSD(tripVal, tripUnit, fxOpts);
+    const bonusUSD = TMS.currencies.toUSD(bonusVal, bonusUnit, fxOpts);
     const roadExpenseUSD = tripUSD + bonusUSD + allowanceUSD;
 
     // 4. 过境费：订单里填了正数就用（dispatch 以 USD 数字存入），
@@ -219,11 +270,11 @@ function computeFinance(o) {
         transitUSD = Number(o.borderFee) || 0;
     } else if (dData.transit && dData.transit.val !== undefined) {
         const tv = Number(dData.transit.val) || 0;
-        transitUSD = (dData.transit.unit === 'ZMW') ? (tv / rate) : tv;
+        transitUSD = TMS.currencies.toUSD(tv, dData.transit.unit || 'USD', fxOpts);
     }
     // --- 修复逻辑结束 ---
 
-    // 3. 燃油成本
+    // 3. 燃油成本：按派车单预设油量计（额外加油是现金支出，已计入 OA 路上费用，避免重复计成本）
     const liters = Number(o.fuelTotal || o.totalFuel || 0);
     const fuelCostUSD = liters * fPrice;
 
@@ -232,9 +283,10 @@ function computeFinance(o) {
 
     // 6. 手动添加的其他费用（存了当时汇率就按当时汇率）
     let manualUSD = 0;
-    if(o.manualExtra) {
+    if (o.manualExtra) {
         const mRate = Number(o.manualExtra.rate) || rate;
-        manualUSD = (o.manualExtra.unit === 'ZMW') ? (Number(o.manualExtra.val) / mRate) : Number(o.manualExtra.val);
+        manualUSD = TMS.currencies.toUSD(o.manualExtra.val, o.manualExtra.unit || 'USD',
+            { zmwRate: mRate, rates: CUR_RATES });
     }
 
     // 7. 天数计算
@@ -242,10 +294,48 @@ function computeFinance(o) {
     const end = o.archivedAt || o.finishTime || Date.now();
     const days = start ? ((end - start) / (1000 * 60 * 60 * 24)).toFixed(1) : "-";
 
+    // 8. 油量口径：预设（派车单）/ 额外（OA 燃油）/ 基准（里程×单耗）
+    const fuel = TMS.fuel.summary(o, fuelCfg);
+
     const totalCost = fuelCostUSD + transitUSD + roadExpenseUSD + manualUSD + exp.usd;
     const gross = (revenueUSD - totalCost).toFixed(2);
 
-    return { revenueUSD, fuelCostUSD, transitUSD, roadExpenseUSD, manualUSD, expUSD: exp.usd, expCount: exp.count, expDetail: exp.detail, gross, days, liters, rate };
+    return {
+        revenueUSD, fuelCostUSD, transitUSD, roadExpenseUSD, manualUSD,
+        expUSD: exp.usd, expCount: exp.count, expItems: exp.items, expLiters: exp.liters,
+        gross, days, liters, rate, fuel
+    };
+}
+
+// 路上费用明细单元格：默认显示前 2 条，其余折叠（明细过多时不会把表格撑爆）
+const EXP_PREVIEW = 2;
+
+function expenseCellHtml(fin) {
+    if (!fin.expCount) return '<span style="color:#bbb">-</span>';
+    const items = fin.expItems || [];
+    const hasOA = items.some(i => i.isOA);
+    const line = (i) => {
+        const name = TMS.util.esc(String(i.name || '费用'));
+        const badges =
+            (i.isOA ? ' <span class="oa-badge">OA</span>' : '') +
+            (i.liters > 0 ? ' <span class="fuel-badge">' + i.liters.toFixed(2) + 'L</span>' : '');
+        const amount = Number(i.amount).toFixed(2) + ' ' + TMS.util.esc(i.currency || '');
+        return '<div class="exp-line" title="' + TMS.util.esc(i.name + '｜' + amount + '｜汇率 ' + i.rate) + '">' +
+            '<span class="exp-name">' + name + badges + '</span>' +
+            '<span class="exp-amt">' + amount + ' → $' + Number(i.usd).toFixed(2) + '</span>' +
+            '</div>';
+    };
+
+    const head = '<div class="exp-head"><b>$' + fin.expUSD.toFixed(2) + '</b>' +
+        ' <small>' + fin.expCount + ' 笔' + (hasOA ? ' · 含OA' : '') + '</small></div>';
+    const preview = items.slice(0, EXP_PREVIEW).map(line).join('');
+    const rest = items.slice(EXP_PREVIEW);
+    if (!rest.length) return '<div class="exp-cell">' + head + preview + '</div>';
+
+    return '<div class="exp-cell">' + head + preview +
+        '<div class="exp-rest" style="display:none">' + rest.map(line).join('') + '</div>' +
+        '<button type="button" class="exp-toggle" data-total="' + fin.expCount + '">展开全部 ' +
+        fin.expCount + ' 笔 ▾</button></div>';
 }
 
 function render(dateF = '', keyF = '') {
@@ -257,7 +347,7 @@ function render(dateF = '', keyF = '') {
     }
 
     const entries = Object.entries(allOrders).reverse();
-    
+
     entries.forEach(([id, o]) => {
         const dateStr = o.archivedAt ? new Date(o.archivedAt).toLocaleDateString() : '-';
         const searchStr = `${o.orderId} ${o.customer} ${o.tractor} ${o.driver}`.toLowerCase();
@@ -276,20 +366,24 @@ function render(dateF = '', keyF = '') {
 
         if ((!keyF || searchStr.includes(keyF.toLowerCase())) && matchDate) {
             const fin = computeFinance(o);
-            const totalKm = (Number(o.loadedKm) || 0) + (Number(o.emptyKm) || 0); // 修复：运算符优先级
+            const fuel = fin.fuel;
+            const totalKm = fuel.km || ((Number(o.loadedKm) || 0) + (Number(o.emptyKm) || 0));
+            const fuelCell = totalKm + ' Km<br><small style="color:#888">预设 ' + fuel.presetL.toFixed(1) + ' L' +
+                (fuel.extraL > 0 ? ' · <span style="color:var(--c-warning);font-weight:700">额外 +' +
+                    fuel.extraL.toFixed(1) + ' L</span>' : '') +
+                (fuel.over ? ' <span class="badge-over">超油 ' + (fuel.overPct * 100).toFixed(0) + '%</span>' : '') +
+                '</small>';
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td><b>${o.orderId || id}</b><br><small>${o.driver || '-'}</small></td>
                 <td>${o.customer || '-'}<br><small style="color:var(--accent)">${o.tractor || '-'}</small></td>
                 <td>${fin.days} 天</td>
-                <td>${totalKm} Km<br><small>${fin.liters.toFixed(1)} L</small></td>
+                <td>${fuelCell}</td>
                 <td style="color:var(--accent); font-weight:bold">$${fin.revenueUSD.toFixed(2)}</td>
                 <td>$${fin.transitUSD.toFixed(2)}</td>
                 <td>$${fin.fuelCostUSD.toFixed(2)}</td>
                 <td>$${fin.roadExpenseUSD.toFixed(2)}</td>
-                <td title="${fin.expDetail.join(' | ').replace(/"/g,'')}">
-                    ${fin.expCount ? `<b>$${fin.expUSD.toFixed(2)}</b><br><small style="color:#888">${fin.expCount} 笔${fin.expDetail.some(d=>d.includes('(OA)')) ? ' · 含OA' : ''}</small>` : '<span style="color:#bbb">-</span>'}
-                </td>
+                <td>${expenseCellHtml(fin)}</td>
                 <td>
                     <div class="extra-input-group">
                         <input type="number" class="input-mini" id="ev-${id}" value="${o.manualExtra?.val || 0}">
@@ -307,6 +401,19 @@ function render(dateF = '', keyF = '') {
         }
     });
 }
+
+// 明细折叠：事件委托（表格会随数据刷新重绘，避免每次绑定）
+tableBody.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.exp-toggle');
+    if (!btn) return;
+    const cell = btn.closest('.exp-cell');
+    const rest = cell && cell.querySelector('.exp-rest');
+    if (!rest) return;
+    const total = btn.getAttribute('data-total') || '';
+    const open = rest.style.display !== 'none';
+    rest.style.display = open ? 'none' : 'block';
+    btn.textContent = open ? ('展开全部 ' + total + ' 笔 ▾') : '收起明细 ▴';
+});
 
 // 保存手动费用（同时快照当时汇率，纳入审计）
 window.saveExtra = async (id) => {
@@ -345,14 +452,19 @@ searchBtn.addEventListener('click', () => {
 }));
 
 document.getElementById('exportBtn').addEventListener('click', () => {
-    let csv = "\uFEFF订单号,客户,车牌,完成天数,里程,油耗,运费(USD),过境费(USD),燃油成本(USD),路上费用(USD),OA明细(USD),其他费用(USD),毛利(USD),汇率,日期\n";
+    let csv = "\uFEFF订单号,客户,车牌,司机,完成天数,里程,预设油量(L),额外油量(L),实际油量(L),是否超油,运费(USD),过境费(USD),燃油成本(USD),路上费用(USD),OA明细(USD),路上明细,其他费用(USD),毛利(USD),汇率,日期\n";
     Object.values(allOrders).forEach(o => {
         const f = computeFinance(o);
+        const expTxt = (f.expItems || []).map(i =>
+            `${i.name}|${Number(i.amount).toFixed(2)} ${i.currency}@${Number(i.rate).toFixed(2)}|$${Number(i.usd).toFixed(2)}${i.isOA ? '|OA' : ''}${i.liters > 0 ? '|' + i.liters.toFixed(2) + 'L' : ''}`
+        ).join(' ; ');
         csv += [
-            o.orderId, o.customer, o.tractor, f.days,
-            (Number(o.loadedKm)||0)+(Number(o.emptyKm)||0), f.liters,
+            o.orderId, o.customer, o.tractor, o.driver, f.days,
+            (Number(o.loadedKm) || 0) + (Number(o.emptyKm) || 0),
+            f.fuel.presetL.toFixed(2), f.fuel.extraL.toFixed(2), f.fuel.actualL.toFixed(2),
+            f.fuel.over ? '超油 ' + (f.fuel.overPct * 100).toFixed(0) + '%' : (f.fuel.hasBaseline ? '正常' : ''),
             f.revenueUSD.toFixed(2), f.transitUSD.toFixed(2), f.fuelCostUSD.toFixed(2),
-            f.roadExpenseUSD.toFixed(2), f.expUSD.toFixed(2), f.manualUSD.toFixed(2), f.gross,
+            f.roadExpenseUSD.toFixed(2), f.expUSD.toFixed(2), expTxt, f.manualUSD.toFixed(2), f.gross,
             f.rate.toFixed(2), o.archivedAt ? TMS.util.ymd(o.archivedAt) : '-'
         ].map(v => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"').join(',') + '\n';
     });

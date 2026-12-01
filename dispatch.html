@@ -122,7 +122,10 @@ TMS.session.requireLogin();</script>
       <div style="grid-column:1 / -1;display:flex;gap:12px;align-items:center">
         <div style="flex:1"><div class="note" data-key="emptyFuelTotal">空车油耗 (L)</div><div class="fuelBox" id="fuelEmpty">0.00 L</div></div>
         <div style="flex:1"><div class="note" data-key="loadedFuelTotal">重车油耗 (L)</div><div class="fuelBox" id="fuelLoaded">0.00 L</div></div>
-        <div style="flex:1"><div class="note" data-key="totalFuel">油料分配 (L)</div><div class="fuelBox" id="fuelTotal">0.00 L</div></div>
+        <div style="flex:1"><div class="note" data-key="totalFuel">预设油量 (L)</div><div class="fuelBox" id="fuelTotal">0.00 L</div></div>
+      </div>
+      <div style="grid-column:1 / -1;font-size:12px;color:#789">
+        <span data-key="fuelHint">预设油量 = 空车里程 × 空车单耗 + 重车里程 × 重车单耗，发车后司机端若需额外加油请走「费用申请 → Fuel(燃油)」填写油量。</span>
       </div>
     </div>
   </div>
@@ -254,7 +257,8 @@ const langPack = {
     loadedFuelRuleLabel: '重车油耗规则 (L/Km)',
     emptyFuelTotal: '空车油耗 (L)',
     loadedFuelTotal: '重车油耗 (L)',
-    totalFuel: '油料分配 (L)',
+    totalFuel: '预设油量 (L)',
+    fuelHint: '预设油量 = 空车里程 × 空车单耗 + 重车里程 × 重车单耗；发车后司机端若需额外加油，请走「费用申请 → Fuel(燃油)」填写油量。',
     feesInfo: '费用与备注',
     allowanceLabel: '司机津贴 (ZMW)', // 单位固定 ZMW，与 PDF 表头一致
     transitLabel: '过境费用 (USD)',
@@ -301,7 +305,8 @@ const langPack = {
     loadedFuelRuleLabel: 'Loaded Fuel Rate (L/Km)',
     emptyFuelTotal: 'Empty Fuel (L)',
     loadedFuelTotal: 'Loaded Fuel (L)',
-    totalFuel: 'Total Allocation (L)',
+    totalFuel: 'Preset Fuel (L)',
+    fuelHint: 'Preset fuel = empty km × empty rate + loaded km × loaded rate. If the driver needs more fuel, request it from the driver terminal: Expense → Fuel, enter volume (L).',
     feesInfo: 'Fees & Notes',
     allowanceLabel: 'Allowance (ZMW)', // fixed ZMW, matches PDF header
     transitLabel: 'Transit Fee (USD)',
@@ -356,7 +361,8 @@ function calcFuel(){
   fuelEmptyEl.innerText = fE.toFixed(2) + " L";
   fuelLoadedEl.innerText = fL.toFixed(2) + " L";
   fuelTotalEl.innerText = (fE + fL).toFixed(2) + " L";
-  return { fE, fL, total: fE + fL };
+  // 一并返回基准参数：派车单保存时写入订单，后续"预设油量 / 是否超油"都以它为准
+  return { fE, fL, total: fE + fL, eKm, lKm, eR, lR };
 }
 [emptyKmEl, loadedKmEl, emptyFuelEl, loadedFuelEl].forEach(el => el.addEventListener('input', calcFuel));
 
@@ -371,8 +377,11 @@ function readForm(){
     driver: driverEl.value, driverPhone: driverPhoneEl.value,
     pickupAddr: pickupAddrEl.value, pickupContact: pickupContactEl.value, pickupPhone: pickupPhoneEl.value,
     dropoffAddr: dropoffAddrEl.value, dropoffContact: dropoffContactEl.value, dropoffPhone: dropoffPhoneEl.value,
-    emptyKm: parseFloat(emptyKmEl.value)||0, loadedKm: parseFloat(loadedKmEl.value)||0,
-    fuelTotal: f.total, allowance: parseFloat(allowanceEl.value)||0, transit: parseFloat(transitEl.value)||0,
+    emptyKm: f.eKm, loadedKm: f.lKm,
+    // 预设油量 / 单位油耗快照：司机端申请的"额外油量"要以此为标准判断是否超油
+    fuelPreset: f.total, fuelTotal: f.total, fuelEmptyL: f.fE, fuelLoadedL: f.fL,
+    emptyFuelRate: f.eR, loadedFuelRate: f.lR,
+    allowance: parseFloat(allowanceEl.value)||0, transit: parseFloat(transitEl.value)||0,
     notes: notesEl.value, orderId: getEl('orderIdDisplay').innerText,
     relDispatchId: dispatchOrderId || "",
     // 线路：优先用派车单预设的装/卸货点，退而使用订单里的地址

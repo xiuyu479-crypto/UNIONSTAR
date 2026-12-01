@@ -41,9 +41,12 @@
             <button class="rp-btn" onclick="renderSettlement()"><i class="bi bi-calculator"></i> 生成结算</button>
             <button class="rp-btn ghost" onclick="quick('all')">全部</button>
             <button class="rp-btn ghost" onclick="quick('month')">本月</button>
+            <button class="rp-btn ghost" onclick="openCurModal()"><i class="bi bi-currency-exchange"></i> 货币汇率</button>
         </div>
         <div class="rp-note" style="margin:12px 0 0">
             收入项取自已归档订单（Trip Money / Bonus / 司机津贴，按订单完成时汇率折算）；扣款项来自下方"预支/扣款"记录。
+            扣款币种支持自定义货币：克瓦查(ZMW) / 美金(USD) / 奈拉(NGN) / 坦桑尼亚先令(TZS) / 梅蒂卡尔(MZN) / 兰特(ZAR) / 刚果法郎(CDF)，
+            折算 USD 时 ZMW 优先用历史汇率，其他货币用「货币汇率」里的 1 USD = ? 现价。
         </div>
     </div>
 
@@ -85,10 +88,11 @@
                 </select>
             </div>
             <div><label>金额</label><input type="number" id="advAmount" step="0.01" style="width:120px"></div>
-            <div><label>币种</label><select id="advCurrency"><option>ZMW</option><option>USD</option></select></div>
+            <div><label>币种</label><select id="advCurrency"></select></div>
             <div><label>日期</label><input type="date" id="advDate"></div>
             <div><label>备注</label><input type="text" id="advNote" placeholder="可选" style="min-width:150px"></div>
             <button class="rp-btn" onclick="addAdvance()"><i class="bi bi-plus-lg"></i> 登记</button>
+            <button class="rp-btn ghost" onclick="openCurModal()"><i class="bi bi-currency-exchange"></i> 货币汇率</button>
         </div>
         <div class="rp-table-wrap" style="max-height:32vh">
             <table class="rp-table st-table">
@@ -103,9 +107,24 @@
     </div>
 </div>
 
+<!-- 自定义货币汇率（1 USD = ? 当地货币） -->
+<div id="curModal" style="display:none;position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:2000;align-items:center;justify-content:center;padding:20px">
+    <div style="background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 18px 48px rgba(16,24,40,.22)">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--c-border)">
+            <b style="font-size:15px"><i class="bi bi-currency-exchange"></i> 自定义货币汇率（1 USD = ?）</b>
+            <button onclick="closeCurModal()" style="background:none;border:none;font-size:20px;line-height:1;cursor:pointer;color:#667085">&times;</button>
+        </div>
+        <div style="padding:14px 16px" id="curRows"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--c-border)">
+            <button class="rp-btn ghost" onclick="closeCurModal()">取消</button>
+            <button class="rp-btn" onclick="saveCurRates()"><i class="bi bi-check2"></i> 保存</button>
+        </div>
+    </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-app.js";
-import { getDatabase, ref, onValue, push, remove } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-database.js";
+import { getDatabase, ref, onValue, push, remove, set } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-database.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
@@ -124,19 +143,26 @@ let ORDERS = {};
 let DISPATCH = {};
 let ADVANCES = {};
 let RATES = [];
+/* 自定义货币：1 USD = ? 奈拉/先令/梅蒂卡尔/兰特/刚果法郎（ZMW 仍以历史汇率为准） */
+let CUR_RATES = {};
 
 onValue(ref(db, 'tms/completed_orders'), s => { ORDERS = s.val() || {}; refresh(); });
 onValue(ref(db, 'tms/dispatch'), s => { DISPATCH = s.val() || {}; refresh(); });
 onValue(ref(db, 'tms/driver_advances'), s => { ADVANCES = s.val() || {}; refresh(); });
 onValue(ref(db, 'tms/fx/rates'), s => { RATES = TMS.fx.normalize(s.val()); refresh(); });
+onValue(ref(db, 'tms/fx/currencies'), s => { CUR_RATES = TMS.currencies.normalize(s.val()); refresh(); });
 
 function rateOf(ts) { return RATES.length ? TMS.fx.rateAt(RATES, ts) : (Number(document.getElementById('fRate').value) || TMS.fx.DEFAULT); }
+
+// 折算 USD：ZMW 用发生时历史汇率，其他自定义货币用 currencies 现价，USD 恒为 1
+function fxOpts(ts) { return { zmwRate: rateOf(ts), rates: CUR_RATES }; }
+function usdOf(amount, code, ts) { return TMS.currencies.toUSD(amount, code, fxOpts(ts)); }
 
 function moneyVal(obj, fallback, ts, defaultUnit) {
     const o = obj || {};
     const raw = Number(o.val !== undefined ? o.val : fallback) || 0;
     const unit = (o.unit || defaultUnit || 'ZMW').toUpperCase();
-    return TMS.fx.toUSD(raw, unit, rateOf(ts));
+    return usdOf(raw, unit, ts);
 }
 
 function rebuildDrivers() {
@@ -191,9 +217,11 @@ function advRows() {
     return Object.keys(ADVANCES).map(k => {
         const a = ADVANCES[k];
         const day = a.date || TMS.util.ymd(a.at);
-        const r = Number(a.rate) || rateOf(a.at);
+        const code = String(a.currency || 'ZMW').toUpperCase();
         return Object.assign({ _key: k }, a, {
-            day, usd: TMS.fx.toUSD(a.amount, a.currency, r)
+            code: code,
+            curLabel: TMS.currencies.meta(code) ? TMS.currencies.label(code, 'zh') : code,
+            day, usd: usdOf(a.amount, code, a.at || day)
         });
     }).filter(a => {
         if (drv && a.driver !== drv) return false;
@@ -241,7 +269,7 @@ window.renderSettlement = () => {
                 <td>${esc(a.day || '-')}</td>
                 <td>${esc(a.driver || '-')}</td>
                 <td><span class="rp-tag ${a.type === 'fine' ? 'bad' : 'warn'}">${ADV_LABEL[a.type] || '扣款'}</span></td>
-                <td class="num">${Number(a.amount).toFixed(2)} ${esc(a.currency || 'ZMW')}</td>
+                <td class="num" title="${esc(a.curLabel || a.code || '')}">${Number(a.amount).toFixed(2)} ${esc(a.code || 'ZMW')}</td>
                 <td class="num">$${a.usd.toFixed(2)}</td>
                 <td class="muted">${esc(a.note || '-')}</td>
                 <td class="muted">${esc(a.by || '-')}</td>
@@ -279,16 +307,18 @@ window.addAdvance = async () => {
 
     const at = new Date(date + 'T12:00:00').getTime();
     const rate = rateOf(at);
+    const usd = usdOf(amount, currency, at);
 
     await push(ref(db, 'tms/driver_advances'), {
         driver, type, amount, currency, date, note,
         at, rate,
-        usd: TMS.fx.toUSD(amount, currency, rate),
+        usd: usd,
         by: TMS.session.name() || TMS.session.role(),
         createdAt: Date.now()
     });
 
-    TMS.audit.log('司机扣款登记', `${driver}｜${ADV_LABEL[type]}`, `${amount} ${currency}（汇率 ${rate}）${note ? '｜' + note : ''}`);
+    TMS.audit.log('司机扣款登记', `${driver}｜${ADV_LABEL[type]}`,
+        `${amount} ${currency} = $${usd.toFixed(2)}${note ? '｜' + note : ''}`);
 
     document.getElementById('advAmount').value = '';
     document.getElementById('advNote').value = '';
@@ -302,16 +332,62 @@ window.delAdvance = async (key) => {
     TMS.audit.log('司机扣款删除', `${a.driver}`, `${a.amount} ${a.currency || 'ZMW'}`);
 };
 
+/* ---------------- 自定义货币汇率 ---------------- */
+window.openCurModal = () => {
+    const box = document.getElementById('curRows');
+    box.innerHTML = TMS.currencies.LIST.filter(c => c.code !== 'USD').map(c => {
+        const v = Number(CUR_RATES[c.code] || TMS.currencies.DEFAULTS[c.code] || 0);
+        return '<div style="display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--c-border)">' +
+            '<label style="font-size:13px;color:#344054">' + esc(c.code) + ' · ' + esc(c.zh) +
+            '<span style="color:#98a2b3;font-size:11px"> ' + esc(c.en) + '</span>' +
+            (c.code === 'ZMW' ? '<div style="font-size:11px;color:#98a2b3">优先使用历史汇率，此处仅作兜底</div>' : '') +
+            '</label>' +
+            '<input type="number" min="0" step="0.0001" data-cur="' + esc(c.code) + '" value="' + v +
+            '" style="padding:6px 8px;border:1px solid var(--c-border-strong);border-radius:6px;text-align:right;font-size:13px">' +
+            '</div>';
+    }).join('');
+    document.getElementById('curModal').style.display = 'flex';
+};
+
+window.closeCurModal = () => {
+    document.getElementById('curModal').style.display = 'none';
+};
+
+window.saveCurRates = async () => {
+    const payload = { updatedAt: Date.now(), by: TMS.session.name() || TMS.session.role() };
+    let bad = '';
+    document.querySelectorAll('#curRows [data-cur]').forEach(inp => {
+        const code = inp.getAttribute('data-cur');
+        const v = Number(inp.value);
+        if (!(v > 0)) { bad = code; return; }
+        payload[code] = { usd: v };
+    });
+    if (bad) { alert('汇率必须大于 0：' + bad); return; }
+    try {
+        await set(ref(db, 'tms/fx/currencies'), payload);
+        TMS.audit.log('自定义货币汇率修改', 'tms/fx/currencies',
+            Object.keys(payload).filter(k => k !== 'updatedAt' && k !== 'by')
+                .map(k => k + ' ' + payload[k].usd).join(' / '));
+        closeCurModal();
+        alert('汇率已保存');
+    } catch (e) {
+        alert('保存失败：' + (e && e.message ? e.message : e));
+    }
+};
+
 /* ---------------- 导出 ---------------- */
 window.exportCsv = () => {
     const earn = earnRows();
     const adv = advRows();
-    let csv = '类型,日期,司机,订单号/备注,车牌/类型,金额USD\n';
+    let csv = '类型,日期,司机,订单号/备注,车牌/类型,金额,币种,金额USD\n';
     earn.forEach(r => {
-        csv += [ '应得', r.day, r.driver, r.orderId, r.plate, r.total.toFixed(2) ].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',') + '\n';
+        csv += [ '应得', r.day, r.driver, r.orderId, r.plate, r.total.toFixed(2), 'USD', r.total.toFixed(2) ]
+            .map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',') + '\n';
     });
     adv.forEach(a => {
-        csv += [ '扣款', a.day, a.driver, a.note || '', ADV_LABEL[a.type] || '', (-a.usd).toFixed(2) ].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',') + '\n';
+        csv += [ '扣款', a.day, a.driver, a.note || '', ADV_LABEL[a.type] || '',
+            Number(a.amount).toFixed(2), a.code || 'ZMW', (-a.usd).toFixed(2) ]
+            .map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',') + '\n';
     });
     TMS.util.download(`Settlement_${TMS.util.today()}.csv`, csv);
 };
@@ -332,6 +408,9 @@ window.quick = (mode) => {
 /* 初始化 */
 document.getElementById('advDate').value = TMS.util.today();
 document.getElementById('fRate').value = TMS.fx.DEFAULT;
+document.getElementById('advCurrency').innerHTML = TMS.currencies.options('zh')
+    .map(o => `<option value="${esc(o.code)}">${esc(o.label)}</option>`).join('');
+document.getElementById('advCurrency').value = 'ZMW';
 ['fFrom', 'fTo', 'fDriver'].forEach(id => document.getElementById(id).addEventListener('change', renderSettlement));
 quick('all');
 </script>

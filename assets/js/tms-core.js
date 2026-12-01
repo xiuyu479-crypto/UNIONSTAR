@@ -3,6 +3,8 @@
    1) session : 会话态凭证（sessionStorage，关闭浏览器即失效）+ 空闲超时
    2) util    : 转义、日期（本地时区）、金额、CSV
    3) fx      : 汇率历史取值（按事件发生时间取当时汇率）
+   3.5 currencies : 自定义货币（克瓦查 / 美金 / 奈拉 / 坦桑尼亚先令 / 梅蒂卡尔 / 兰特 / 刚果法郎）
+   3.6 fuel   : 油量口径（预设油量 / 额外油量 / 基准油量 / 是否超油）
    4) audit   : 修改记录写入（由页面注册实际写库函数，兼容 module / compat 两种 SDK）
    版本：2026-11 统一改造
    ========================================================================== */
@@ -228,10 +230,15 @@
             return isFinite(n) ? n : 0;
         },
 
-        // 从 "500 ZMW" / "300 usd" / 120 这类记录里拆出金额与币种
+        // 从 "500 ZMW" / "300 usd" / "150000 NGN" / 120 这类记录里拆出金额与币种
+        // 支持 tms-core 里登记的全部自定义货币（见 TMS.currencies），未知则回落到 fallbackUnit
         parseAmount: function (v, fallbackUnit) {
             var raw = String(v === null || v === undefined ? '' : v);
-            var unit = /usd|\$/i.test(raw) ? 'USD' : (/zmw|k\b|kwacha/i.test(raw) ? 'ZMW' : (fallbackUnit || 'ZMW'));
+            var unit = fallbackUnit || 'ZMW';
+            var hit = raw.toUpperCase().match(/(ZMW|USD|NGN|TZS|MZN|ZAR|CDF)/);
+            if (hit) unit = hit[1];
+            else if (/kwacha/i.test(raw)) unit = 'ZMW';
+            else if (/\$/.test(raw)) unit = 'USD';
             return { amount: this.num(raw), unit: unit };
         },
 
@@ -316,6 +323,254 @@
         toZMW: function (amount, unit, rate) {
             var a = util.num(amount), r = Number(rate) || DEFAULT_RATE;
             return String(unit || 'ZMW').toUpperCase() === 'USD' ? a * r : a;
+        }
+    };
+
+    /* ------------------------------------------------------------------
+       3.5 自定义货币（司机结算等场景）
+       ------------------------------------------------------------------
+       业务口径：车队在赞比亚运营，但司机常在周边国家用车加油 / 借支，
+       因此除 ZMW(克瓦查) 与 USD(美金) 外，还需要以下货币：
+           NGN 奈拉 / TZS 坦桑尼亚先令 / MZN 梅蒂卡尔 / ZAR 兰特 / CDF 刚果法郎
+
+       汇率口径（与现有 tms/fx/rates 保持一致）：
+         - tms/fx/rates      : 1 USD = ? ZMW，带生效时间，历史费用按发生时汇率快照
+         - tms/fx/currencies : { NGN: { usd: 1600 }, ... } 即 1 USD = ? 该货币（当前值）
+       取值优先级：ZMW 用历史汇率（无历史时才用 currencies / 默认值），其余货币用 currencies / 默认值。
+    */
+    var CURRENCY_LIST = [
+        { code: 'ZMW', zh: '克瓦查', en: 'Kwacha', symbol: 'K', usd: DEFAULT_RATE },
+        { code: 'USD', zh: '美金', en: 'US Dollar', symbol: '$', usd: 1 },
+        { code: 'NGN', zh: '奈拉', en: 'Naira', symbol: '₦', usd: 1600 },
+        { code: 'TZS', zh: '坦桑尼亚先令', en: 'Tanzanian Shilling', symbol: 'TSh', usd: 2700 },
+        { code: 'MZN', zh: '梅蒂卡尔', en: 'Metical', symbol: 'MT', usd: 64 },
+        { code: 'ZAR', zh: '兰特', en: 'Rand', symbol: 'R', usd: 18.5 },
+        { code: 'CDF', zh: '刚果法郎', en: 'Congolese Franc', symbol: 'FC', usd: 2800 }
+    ];
+    var CURRENCY_BY_CODE = {};
+    CURRENCY_LIST.forEach(function (c) { CURRENCY_BY_CODE[c.code] = c; });
+
+    var currencies = TMS.currencies = {
+        LIST: CURRENCY_LIST,
+        CODES: CURRENCY_LIST.map(function (c) { return c.code; }),
+
+        // 1 USD = ? 该货币的出厂默认值
+        DEFAULTS: (function () {
+            var m = {};
+            CURRENCY_LIST.forEach(function (c) { m[c.code] = c.usd; });
+            return m;
+        })(),
+
+        meta: function (code) {
+            return CURRENCY_BY_CODE[String(code || 'USD').toUpperCase()] || null;
+        },
+
+        label: function (code, lang) {
+            var m = this.meta(code);
+            if (!m) return String(code || '');
+            return m.code + ' · ' + (String(lang || '').toLowerCase() === 'en' ? m.en : m.zh);
+        },
+
+        symbol: function (code) {
+            var m = this.meta(code);
+            return m ? m.symbol : '';
+        },
+
+        // 云端配置归一：兼容 { NGN:1600 } / { NGN:{usd:1600} } / 数组
+        normalize: function (raw) {
+            var out = {};
+            if (!raw) return out;
+            var put = function (code, v) {
+                var c = String(code || '').toUpperCase();
+                if (!c) return;
+                var n = util.num(v && typeof v === 'object' ? (v.usd !== undefined ? v.usd : v.rate) : v);
+                if (n > 0) out[c] = n;
+            };
+            if (Array.isArray(raw)) raw.forEach(function (it) { if (it) put(it.code, it); });
+            else Object.keys(raw).forEach(function (k) { put(k, raw[k]); });
+            return out;
+        },
+
+        // 1 USD = ? code（含默认值兜底；USD 恒为 1）
+        rateOf: function (code, map) {
+            var c = String(code || 'USD').toUpperCase();
+            if (c === 'USD') return 1;
+            var n = util.num(map && map[c]);
+            if (n > 0) return n;
+            return util.num(this.DEFAULTS[c]) || 1;
+        },
+
+        // 折算成 USD：opts = { rates, zmwRate }
+        // zmwRate 传入"事件发生时的历史汇率"时优先用它，保证历史金额不被新汇率改写
+        toUSD: function (amount, code, opts) {
+            var c = String(code || 'USD').toUpperCase();
+            var a = util.num(amount);
+            if (c === 'USD') return a;
+            var o = opts || {};
+            if (c === 'ZMW' && util.num(o.zmwRate) > 0) return a / util.num(o.zmwRate);
+            var r = this.rateOf(c, o.rates);
+            return r > 0 ? a / r : a;
+        },
+
+        fromUSD: function (usd, code, opts) {
+            var c = String(code || 'USD').toUpperCase();
+            var a = util.num(usd);
+            if (c === 'USD') return a;
+            var o = opts || {};
+            if (c === 'ZMW' && util.num(o.zmwRate) > 0) return a * util.num(o.zmwRate);
+            return a * this.rateOf(c, o.rates);
+        },
+
+        // <select> 选项文案
+        options: function (lang) {
+            var l = String(lang || '').toLowerCase();
+            return CURRENCY_LIST.map(function (c) {
+                return { code: c.code, label: c.code + ' · ' + (l === 'en' ? c.en : c.zh) };
+            });
+        }
+    };
+
+    /* ------------------------------------------------------------------
+       3.6 油量口径（预设油量 / 额外油量 / 是否超油）
+       ------------------------------------------------------------------
+       业务背景：派车单按"里程 × 单位油耗"算出预设油量（发车时配给司机的油），
+       实际运营中司机常常不够用，需要在司机端 OA 申请"额外加油"。
+         - 预设油量 fuelTotal / fuelPreset ：派车单填写（dispatch.html 计算并写入订单）
+         - 额外油量                   ：OA 审批通过的燃油费用里的 liters 之和
+         - 基准油量 standard          ：订单里程 × 单位油耗（L/km）
+         - 是否超油                   ：实际油量 > 基准 × (1 + 允许浮动)
+       这里只做纯计算，读写库由各页面负责。
+    */
+    var fuel = TMS.fuel = {
+        // 默认单位油耗（与 dispatch.html 表单默认值一致）
+        DEFAULT_RATES: { empty: 0.39, loaded: 0.5 },
+        // 允许超油浮动（5% 以内不算超油）
+        DEFAULT_TOLERANCE: 0.05,
+
+        // 页面加载到云端基准后写入这里，作为未显式传 cfg 时的默认值
+        cfg: { empty: 0.39, loaded: 0.5, tolerance: 0.05 },
+
+        setConfig: function (c) {
+            var src = c || {};
+            this.cfg = {
+                empty: util.num(src.empty) || this.DEFAULT_RATES.empty,
+                loaded: util.num(src.loaded) || this.DEFAULT_RATES.loaded,
+                tolerance: (src.tolerance === undefined || src.tolerance === null || !isFinite(Number(src.tolerance)))
+                    ? this.DEFAULT_TOLERANCE : Math.max(0, Number(src.tolerance))
+            };
+            return this.cfg;
+        },
+
+        // 费用数组归一（Firebase 可能返回对象 / 稀疏数组）
+        expenses: function (order) {
+            var raw = order && order.expenses;
+            if (!raw) return [];
+            if (Array.isArray(raw)) return raw.filter(Boolean);
+            if (typeof raw === 'object') {
+                return Object.keys(raw).map(function (k) { return raw[k]; }).filter(Boolean);
+            }
+            return [];
+        },
+
+        // 一条费用里的油量(L)：优先 liters / fuelLiters / volume，其次按 金额 ÷ 单价 反推
+        litersOf: function (e) {
+            if (!e) return 0;
+            var l = util.num(e.liters !== undefined ? e.liters
+                : (e.fuelLiters !== undefined ? e.fuelLiters : e.volume));
+            if (l > 0) return l;
+            var price = util.num(e.unitPrice);
+            var amt = util.num(e.amount);
+            return (price > 0 && amt > 0) ? amt / price : 0;
+        },
+
+        isFuelExpense: function (e) {
+            if (!e) return false;
+            if (e.isFuel === true) return true;
+            if (this.litersOf(e) > 0) return true;
+            return /fuel|diesel|petrol|燃油|加油|油料|汽油|柴油/i
+                .test(String(e.name || e.type || e.category || ''));
+        },
+
+        kmOf: function (order) {
+            var o = order || {};
+            return util.num(o.emptyKm) + util.num(o.loadedKm);
+        },
+
+        // 单位油耗：订单自带优先（派车单当时填的），否则用云端基准 / 默认值
+        ratesOf: function (order, cfg) {
+            var o = order || {};
+            var c = cfg || this.cfg || {};
+            var e = util.num(o.emptyFuelRate), l = util.num(o.loadedFuelRate);
+            var tol = Number(c.tolerance);
+            if (!isFinite(tol) || tol < 0) tol = this.DEFAULT_TOLERANCE;
+            return {
+                empty: e > 0 ? e : (util.num(c.empty) || this.DEFAULT_RATES.empty),
+                loaded: l > 0 ? l : (util.num(c.loaded) || this.DEFAULT_RATES.loaded),
+                tolerance: tol
+            };
+        },
+
+        // 基准油量：空车里程 × 空车单耗 + 重车里程 × 重车单耗
+        standardLiters: function (order, cfg) {
+            var o = order || {};
+            var r = this.ratesOf(o, cfg);
+            return util.num(o.emptyKm) * r.empty + util.num(o.loadedKm) * r.loaded;
+        },
+
+        // 预设油量：派车单填写的值；旧订单只有 fuelTotal（口径相同）
+        presetLiters: function (order, cfg) {
+            var o = order || {};
+            var p = (o.fuelPreset !== undefined && o.fuelPreset !== null)
+                ? util.num(o.fuelPreset) : util.num(o.fuelTotal);
+            if (p > 0) return p;
+            return this.standardLiters(o, cfg);
+        },
+
+        // 额外油量：OA 审批通过的燃油费用油量之和
+        extraLiters: function (order) {
+            var self = this;
+            return this.expenses(order).reduce(function (s, e) {
+                return s + (self.isFuelExpense(e) ? self.litersOf(e) : 0);
+            }, 0);
+        },
+
+        // 汇总：{ presetL, extraL, standardL, actualL, over, overL, ... }
+        summary: function (order, cfg) {
+            var o = order || {};
+            var r = this.ratesOf(o, cfg);
+            var emptyKm = util.num(o.emptyKm), loadedKm = util.num(o.loadedKm);
+            var km = emptyKm + loadedKm;
+            var standard = this.standardLiters(o, cfg);
+            var preset = this.presetLiters(o, cfg);
+            var extra = this.extraLiters(o);
+            var actual = preset + extra;
+            var limit = standard * (1 + r.tolerance);
+            var hasBaseline = standard > 0 || preset > 0;
+            var over = hasBaseline && actual > limit + 1e-6;
+            return {
+                emptyKm: emptyKm,
+                loadedKm: loadedKm,
+                km: km,
+                emptyRate: r.empty,
+                loadedRate: r.loaded,
+                tolerance: r.tolerance,
+                standardL: standard,
+                presetL: preset,
+                extraL: extra,
+                actualL: actual,
+                limitL: limit,
+                hasBaseline: hasBaseline,
+                over: over,
+                overL: over ? actual - standard : 0,
+                overPct: standard > 0 ? (actual - standard) / standard : 0,
+                stdPerKm: km > 0 ? standard / km : 0,
+                actualPerKm: km > 0 ? actual / km : 0
+            };
+        },
+
+        // 是否燃油类费用（供 OA 明细 / 动态监控展示）
+        isFuelName: function (name) {
+            return /fuel|diesel|petrol|燃油|加油|油料|汽油|柴油/i.test(String(name || ''));
         }
     };
 

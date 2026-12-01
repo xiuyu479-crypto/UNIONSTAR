@@ -79,6 +79,7 @@ TMS.session.requireRole(['admin']);
 <div class="rp-bar">
     <h1><i class="bi bi-stopwatch"></i> 时效统计 <span class="sub">节点时效 · 司机 / 车辆考核依据</span></h1>
     <div class="spacer"></div>
+    <button class="rp-btn ghost" id="btnFuel"><i class="bi bi-fuel-pump"></i> 油耗基准</button>
     <button class="rp-btn ghost" id="btnSla"><i class="bi bi-sliders"></i> 时效阈值</button>
     <button class="rp-btn ghost" onclick="location.href='dynamic.html'"><i class="bi bi-speedometer2"></i> 动态监控</button>
     <button class="rp-btn ghost" onclick="location.href='completed.html'"><i class="bi bi-file-earmark-text"></i> 已完成订单</button>
@@ -121,6 +122,8 @@ TMS.session.requireRole(['admin']);
             进行中订单的当前节点按"进入时间 → 现在"实时计入。全流程 = 归档时间 − 派车时间，作业时效 = 各节点耗时之和。
             车辆取订单 <b>tractor</b>，司机取订单 <b>driver</b>（按姓名归一化合并大小写 / 空格差异）。
             考核默认只看<b>已归档</b>闭环订单（进行中订单会随"现在"一直累加，长期未归档会推高全流程）；看实时节点请把「订单状态」切到<b>进行中</b>。
+            <br>油耗口径：<b>预设油量</b>取派车单（里程 × 单位油耗，订单字段 fuelPreset / fuelTotal）；<b>额外油量</b>取 OA 审批通过、关联到本订单的燃油费用油量（L）；
+            以「油耗基准」（空车 / 重车单位油耗 + 允许浮动）为基准维度判断是否<b>超油</b>，见下方「油耗指标」页签。
         </div>
     </div>
 
@@ -131,6 +134,8 @@ TMS.session.requireRole(['admin']);
         <div class="rp-kpi"><div class="k">节点准时率</div><div class="v" id="kOnTime">-</div><div class="t" id="kOnTimeT">-</div></div>
         <div class="rp-kpi"><div class="k">超时节点</div><div class="v" id="kOverdue">0</div><div class="t" id="kOverdueT">-</div></div>
         <div class="rp-kpi"><div class="k">异常订单</div><div class="v" id="kIssue">0</div><div class="t" id="kIssueT">-</div></div>
+        <div class="rp-kpi"><div class="k">超油订单</div><div class="v" id="kFuelOver">0</div><div class="t" id="kFuelOverT">-</div></div>
+        <div class="rp-kpi"><div class="k">额外油量合计</div><div class="v" id="kFuelExtra">0 L</div><div class="t" id="kFuelExtraT">-</div></div>
     </div>
 
     <div class="rp-card">
@@ -160,11 +165,17 @@ TMS.session.requireRole(['admin']);
     </div>
 
     <div class="rp-card">
+        <h2><i class="bi bi-fuel-pump"></i> 按司机 · 预设油量 vs 额外油量（L） <span class="sub" style="font-weight:400;color:#888">基准 = 订单里程 × 单位油耗</span></h2>
+        <div class="rp-chart sm"><canvas id="cFuel"></canvas></div>
+    </div>
+
+    <div class="rp-card">
         <div class="tl-tabs">
             <button class="tl-tab active" data-tab="order"><i class="bi bi-list-ul"></i> 订单明细</button>
             <button class="tl-tab" data-tab="driver"><i class="bi bi-person-badge"></i> 按司机</button>
             <button class="tl-tab" data-tab="vehicle"><i class="bi bi-truck"></i> 按车辆</button>
             <button class="tl-tab" data-tab="customer"><i class="bi bi-people"></i> 按客户</button>
+            <button class="tl-tab" data-tab="fuel"><i class="bi bi-fuel-pump"></i> 油耗指标（司机）</button>
         </div>
 
         <div id="pane-order" class="tl-pane">
@@ -220,10 +231,28 @@ TMS.session.requireRole(['admin']);
             </div>
         </div>
 
+        <div id="pane-fuel" class="tl-pane" style="display:none">
+            <div class="rp-filters" style="margin-bottom:10px">
+                <div style="font-size:12px;color:#667085">
+                    油耗分 = 100 ×（1 − 超油单占比）；超油 = 实际油量（预设 + 额外）＞ 基准 ×（1 + 允许浮动）。
+                    标准 / 实际单耗 = 油量 ÷ 里程（L/km）。
+                </div>
+                <button class="rp-btn ghost" id="btnExportFuel" style="margin-left:auto"><i class="bi bi-file-earmark-spreadsheet"></i> 导出油耗考核表</button>
+            </div>
+            <div class="tl-table-wrap">
+                <table class="tl-table">
+                    <thead><tr id="thFuel"></tr></thead>
+                    <tbody id="tbFuel"><tr><td colspan="13" class="rp-empty">加载中...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="rp-note" style="margin:12px 0 0">
             考核分 = 100 ×（70% × 节点准时率 + 30% ×（1 − 异常单占比）），等级 A≥90 / B≥80 / C≥70 / D&lt;70。
             准时率只按"已计量节点"计算，未记录时效的节点不参与（旧订单可能缺记录）。司机 / 车辆表默认按考核分升序，需要关注的对象排在最前。
             时效数值：&lt; 48 小时按 <b>h</b> 显示，≥ 48 小时折算为<b>天</b>（各表同口径，导出 CSV 一律为小时）。
+            <br>油耗指标页签：<b>预设油量</b> = 派车单按里程与单位油耗算出的配油量；<b>额外油量</b> = 司机端 OA 申请、审批通过并关联到该订单的加油量（L）；
+            <b>实际油量</b> = 预设 + 额外；<b>油耗分</b> = 100 ×（1 − 超油单占比），等级同考核分。油耗基准可在右上角「油耗基准」里统一调整，全员同一套标准。
         </div>
     </div>
 
@@ -247,6 +276,40 @@ TMS.session.requireRole(['admin']);
             <button class="rp-btn ghost" id="slaReset">恢复默认</button>
             <button class="rp-btn ghost" id="slaCancel">取消</button>
             <button class="rp-btn" id="slaSave"><i class="bi bi-check2"></i> 保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 油耗基准设置 -->
+<div class="tl-modal" id="fuelModal">
+    <div class="tl-modal-box">
+        <div class="tl-modal-head">
+            <b><i class="bi bi-fuel-pump"></i> 油耗基准设置（L/km）</b>
+            <button class="tl-x" id="fuelClose">&times;</button>
+        </div>
+        <div class="tl-modal-body">
+            <div class="rp-note" style="margin-bottom:10px">
+                基准油量 = 空车里程 × 空车单位油耗 + 重车里程 × 重车单位油耗。
+                实际油量（预设 + 额外）超过「基准 ×（1 + 允许浮动）」即判为超油。
+                保存到云端 <code>tms/timeliness/fuel</code>，全员同一套标准；订单自带的派车单单耗优先于这里的基准。
+            </div>
+            <div class="tl-sla-row">
+                <label>空车单位油耗 (L/km)<span class="tl-muted"> 默认 0.39</span></label>
+                <input type="number" id="fuelEmptyRate" min="0" step="0.01">
+            </div>
+            <div class="tl-sla-row">
+                <label>重车单位油耗 (L/km)<span class="tl-muted"> 默认 0.50</span></label>
+                <input type="number" id="fuelLoadedRate" min="0" step="0.01">
+            </div>
+            <div class="tl-sla-row">
+                <label>允许超油浮动 (%)<span class="tl-muted"> 默认 5</span></label>
+                <input type="number" id="fuelTolerance" min="0" step="1">
+            </div>
+        </div>
+        <div class="tl-modal-foot">
+            <button class="rp-btn ghost" id="fuelReset">恢复默认</button>
+            <button class="rp-btn ghost" id="fuelCancel">取消</button>
+            <button class="rp-btn" id="fuelSave"><i class="bi bi-check2"></i> 保存</button>
         </div>
     </div>
 </div>
@@ -312,12 +375,16 @@ let RECORDS = [];
 let VIEW = [];
 let DRIVER_DIR = {};
 let SLA = {};
+/* 油耗基准：云端 tms/timeliness/fuel = { empty, loaded, tolerance }
+   empty/loaded 单位 L/km；tolerance 是 0~1 的小数（0.05 = 允许超 5%） */
+let FUEL_CFG = TMS.fuel.setConfig(null);
 const EXPANDED = new Set();
 const SORT = {
     order: { k: 'endAt', dir: -1 },
     driver: { k: 'score', dir: 1 },
     vehicle: { k: 'score', dir: 1 },
-    customer: { k: 'score', dir: 1 }
+    customer: { k: 'score', dir: 1 },
+    fuel: { k: 'score', dir: 1 }
 };
 
 /* ------------------------------------------------------------------
@@ -421,6 +488,9 @@ function normalizeOrder(id, o, archived) {
     const onTime = measured.length ? 1 - overdue.length / measured.length : null;
     const score = onTime === null ? null : 100 * (0.7 * onTime + 0.3 * (issues.length ? 0 : 1));
 
+    // 油量口径：预设（派车单）/ 额外（OA 燃油）/ 基准（里程 × 单位油耗）/ 是否超油
+    const fuel = TMS.fuel.summary(o, FUEL_CFG);
+
     return {
         id: id,
         orderNo: o.orderId || id,
@@ -446,7 +516,8 @@ function normalizeOrder(id, o, archived) {
         issues: issues,
         issueCount: issues.length,
         onTime: onTime,
-        score: score
+        score: score,
+        fuel: fuel
     };
 }
 
@@ -495,6 +566,204 @@ function aggregate(rows, keyField, nameField) {
         out.push(g);
     });
     return out;
+}
+
+/* ------------------------------------------------------------------
+   5.1 司机油耗指标（以"里程 × 单位油耗"为基准维度）
+   ------------------------------------------------------------------
+   每个司机聚合：
+     km        总里程（空车 + 重车）
+     preset    预设油量合计（派车单填写）
+     extra     额外油量合计（OA 审批通过的燃油 L）
+     actual    实际油量 = preset + extra
+     standard  基准油量 = 里程 × 单位油耗之和
+     overOrders 超油单数（实际 > 基准 ×（1 + 允许浮动））
+   油耗分 = 100 ×（1 − 超油单占比），与时效考核分同等级 A/B/C/D
+   ------------------------------------------------------------------ */
+function aggregateFuel(rows) {
+    const map = new Map();
+
+    rows.forEach(r => {
+        const f = r.fuel;
+        if (!f) return;
+        const k = r.driverKey;
+        let g = map.get(k);
+        if (!g) {
+            g = {
+                key: k, name: r.driver, orders: 0, fuelOrders: 0,
+                km: 0, preset: 0, extra: 0, actual: 0, standard: 0,
+                overOrders: 0, overL: 0
+            };
+            map.set(k, g);
+        }
+        g.orders++;
+        const hasData = f.hasBaseline || f.actualL > 0 || f.extraL > 0;
+        if (!hasData) return;
+        g.fuelOrders++;
+        g.km += f.km;
+        g.preset += f.presetL;
+        g.extra += f.extraL;
+        g.actual += f.actualL;
+        g.standard += f.standardL;
+        if (f.over) { g.overOrders++; g.overL += f.overL; }
+    });
+
+    map.forEach(g => {
+        g.overRate = g.standard > 0 ? (g.actual - g.standard) / g.standard : 0; // 单均超油率（正=超油）
+        g.orderOverRate = g.fuelOrders ? g.overOrders / g.fuelOrders : 0;
+        g.stdPerKm = g.km > 0 ? g.standard / g.km : 0;
+        g.actualPerKm = g.km > 0 ? g.actual / g.km : 0;
+        g.avgOverL = g.overOrders ? g.overL / g.overOrders : 0;
+        g.score = g.fuelOrders ? 100 * (1 - g.orderOverRate) : null;
+        g.grade = gradeOf(g.score);
+    });
+
+    return Array.from(map.values());
+}
+
+const FUEL_COLS = [
+    { k: 'name', t: '司机', align: 'left' },
+    { k: 'fuelOrders', t: '有效单', align: 'num' },
+    { k: 'km', t: '里程(km)', align: 'num' },
+    { k: 'preset', t: '预设油量(L)', align: 'num' },
+    { k: 'extra', t: '额外油量(L)', align: 'num' },
+    { k: 'actual', t: '实际油量(L)', align: 'num' },
+    { k: 'stdPerKm', t: '标准单耗(L/km)', align: 'num' },
+    { k: 'actualPerKm', t: '实际单耗(L/km)', align: 'num' },
+    { k: 'overRate', t: '单均超油率', align: 'num' },
+    { k: 'overOrders', t: '超油单', align: 'num' },
+    { k: 'avgOverL', t: '平均超油(L)', align: 'num' },
+    { k: 'score', t: '油耗分', align: 'num' },
+    { k: 'grade', t: '等级', align: 'left' }
+];
+
+function fuelValue(g, key) {
+    switch (key) {
+        case 'name': return esc(g.name);
+        case 'fuelOrders': return String(g.fuelOrders);
+        case 'km': return g.km ? g.km.toFixed(0) : '<span class="tl-muted">—</span>';
+        case 'preset': return g.preset ? g.preset.toFixed(1) : '<span class="tl-muted">—</span>';
+        case 'extra': return g.extra > 0
+            ? '<span class="tl-bad">' + g.extra.toFixed(1) + '</span>'
+            : '<span class="tl-muted">0</span>';
+        case 'actual': return g.actual ? g.actual.toFixed(1) : '<span class="tl-muted">—</span>';
+        case 'stdPerKm': return g.stdPerKm ? g.stdPerKm.toFixed(3) : '<span class="tl-muted">—</span>';
+        case 'actualPerKm': return g.actualPerKm ? g.actualPerKm.toFixed(3) : '<span class="tl-muted">—</span>';
+        case 'overRate': {
+            if (!g.fuelOrders) return '<span class="tl-muted">—</span>';
+            const v = g.overRate;
+            const cls = v > FUEL_CFG.tolerance ? 'tl-bad' : (v > 0 ? '' : 'tl-ok');
+            return '<span class="' + cls + '">' + (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%</span>';
+        }
+        case 'overOrders': return g.overOrders
+            ? '<span class="tl-bad">' + g.overOrders + '</span><span class="sub"> / ' + g.fuelOrders + '</span>'
+            : '<span class="tl-muted">0</span><span class="sub"> / ' + g.fuelOrders + '</span>';
+        case 'avgOverL': return g.overOrders ? g.avgOverL.toFixed(1) : '<span class="tl-muted">—</span>';
+        case 'score': return scoreCell(g.score);
+        case 'grade': return gradeTag(g.grade);
+        default: return '';
+    }
+}
+
+function sortFuel(list, key, dir) {
+    const raw = g => {
+        const v = g[key];
+        return (v === undefined || v === null) ? null : v;
+    };
+    return list.slice().sort((a, b) => {
+        const va = raw(a), vb = raw(b);
+        const na = (va === null || va === ''), nb = (vb === null || vb === '');
+        if (na && nb) return 0;
+        if (na) return 1;
+        if (nb) return -1;
+        if (typeof va === 'string' || typeof vb === 'string') {
+            return String(va).localeCompare(String(vb), 'zh') * dir;
+        }
+        return (va - vb) * dir;
+    });
+}
+
+function renderFuelHead() {
+    const s = SORT.fuel;
+    const el = document.getElementById('thFuel');
+    if (!el) return;
+    el.innerHTML = FUEL_COLS.map(c => {
+        const on = s.k === c.k;
+        return '<th class="sortable ' + (c.align === 'num' ? 'num ' : '') + (on ? 'on' : '') +
+            '" data-dim="fuel" data-k="' + c.k + '">' + c.t +
+            '<span class="arw">' + (on ? (s.dir === 1 ? '↑' : '↓') : '↕') + '</span></th>';
+    }).join('');
+}
+
+function renderFuelBody(groups) {
+    const tbody = document.getElementById('tbFuel');
+    if (!tbody) return;
+    const s = SORT.fuel;
+    const list = sortFuel(groups, s.k, s.dir);
+    if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="13" class="rp-empty">当前筛选条件下没有油耗数据</td></tr>';
+        return;
+    }
+    tbody.innerHTML = list.map(g => {
+        const cells = FUEL_COLS.map(c => {
+            const cls = c.align === 'num' ? 'num' : '';
+            if (c.k === 'name') {
+                return '<td class="' + cls + '"><div class="name">' + fuelValue(g, c.k) + '</div>' +
+                    '<div class="sub">' + g.orders + ' 单 · 基准 ' + g.standard.toFixed(1) + ' L</div></td>';
+            }
+            return '<td class="' + cls + '">' + fuelValue(g, c.k) + '</td>';
+        }).join('');
+        return '<tr>' + cells + '</tr>';
+    }).join('');
+}
+
+function drawFuelChart(groups) {
+    if (!chartReady()) return;
+    const canvas = document.getElementById('cFuel');
+    if (!canvas) return;
+    const list = groups
+        .filter(g => g.actual > 0)
+        .sort((a, b) => b.actual - a.actual)
+        .slice(0, 12);
+
+    destroyChart('fuel');
+    charts.fuel = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: list.map(g => g.name.length > 16 ? g.name.slice(0, 16) + '…' : g.name),
+            datasets: [
+                {
+                    label: '预设油量 (L)', data: list.map(g => +g.preset.toFixed(1)),
+                    backgroundColor: '#9dbcf5', borderRadius: 3, stack: 'fuel'
+                },
+                {
+                    label: '额外油量 (L)', data: list.map(g => +g.extra.toFixed(1)),
+                    backgroundColor: '#d92d20', borderRadius: 3, stack: 'fuel'
+                }
+            ]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        afterBody: items => {
+                            const g = list[items[0].dataIndex];
+                            if (!g) return '';
+                            return '基准 ' + g.standard.toFixed(1) + ' L · 超油单 ' + g.overOrders + '/' + g.fuelOrders +
+                                ' · 油耗分 ' + (g.score === null ? '-' : g.score.toFixed(1));
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: { beginAtZero: true, stacked: true, grid: { color: '#f0f1f4' }, title: { display: true, text: '升 (L)', font: { size: 11 } } },
+                y: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } }
+            }
+        }
+    });
 }
 
 /* ------------------------------------------------------------------
@@ -558,6 +827,21 @@ function renderKpi(rows) {
     document.getElementById('kOverdueT').textContent = measured ? '占 ' + pct(overdue / measured) : '-';
     document.getElementById('kIssue').textContent = issueOrders;
     document.getElementById('kIssueT').textContent = '共 ' + issueRows + ' 条异常记录';
+
+    /* 油量 KPI：有效单 = 有里程/预设油量或已有额外油量的订单 */
+    const fuelRows = rows.filter(r => r.fuel && (r.fuel.hasBaseline || r.fuel.actualL > 0 || r.fuel.extraL > 0));
+    const overRows = fuelRows.filter(r => r.fuel.over).length;
+    const extraL = rows.reduce((s, r) => s + (r.fuel ? r.fuel.extraL : 0), 0);
+    const stdL = fuelRows.reduce((s, r) => s + r.fuel.standardL, 0);
+    const actL = fuelRows.reduce((s, r) => s + r.fuel.actualL, 0);
+    document.getElementById('kFuelOver').textContent = overRows;
+    document.getElementById('kFuelOverT').textContent = fuelRows.length
+        ? '占 ' + fuelRows.length + ' 单的 ' + pct(overRows / fuelRows.length)
+        : '暂无里程 / 油量数据';
+    document.getElementById('kFuelExtra').textContent = extraL.toFixed(1) + ' L';
+    document.getElementById('kFuelExtraT').textContent = stdL > 0
+        ? '实际 / 基准 ' + ((actL / stdL - 1) * 100).toFixed(1) + '%'
+        : '暂无基准数据';
 }
 
 /* ------------------------------------------------------------------
@@ -815,7 +1099,17 @@ function renderDimTables(rows) {
     renderDimBody(document.getElementById('tbVehicle'), vehicles, 'vehicle');
     renderDimBody(document.getElementById('tbCustomer'), customers, 'customer');
 
-    return { drivers: drivers, vehicles: vehicles, customers: customers };
+    // 油耗指标（司机维度）：报表 + 表格 + 图表
+    const fuelGroups = aggregateFuel(rows);
+    fuelGroups.forEach(g => {
+        const d = DRIVER_DIR[g.key];
+        if (d && d.name) g.name = d.name;
+    });
+    FUEL_GROUPS = fuelGroups;
+    renderFuelHead();
+    renderFuelBody(fuelGroups);
+
+    return { drivers: drivers, vehicles: vehicles, customers: customers, fuel: fuelGroups };
 }
 
 function nodeRowHtml(n) {
@@ -971,6 +1265,7 @@ function refreshSelectors() {
    11. 主渲染
    ------------------------------------------------------------------ */
 let DIM_GROUPS = { drivers: [], vehicles: [], customers: [] };
+let FUEL_GROUPS = [];
 
 function recompute() {
     VIEW = filterRows();
@@ -982,6 +1277,7 @@ function recompute() {
     drawDimChart('dimDriver', 'cDriver', DIM_GROUPS.drivers);
     drawDimChart('dimVehicle', 'cVehicle', DIM_GROUPS.vehicles);
     drawDimChart('dimCustomer', 'cCustomer', DIM_GROUPS.customers);
+    drawFuelChart(FUEL_GROUPS);
     markSortHeaders();
 }
 
@@ -1090,6 +1386,21 @@ onValue(ref(db, 'tms/timeliness/sla'), snap => {
     if (RECORDS.length) { refreshSelectors(); recompute(); }
 });
 
+/* 油耗基准：tms/timeliness/fuel = { empty, loaded, tolerance }
+   tolerance 存 0~1 小数；老数据若存了 5 表示 5%，这里做一次兼容换算 */
+onValue(ref(db, 'tms/timeliness/fuel'), snap => {
+    const val = snap.val() || {};
+    let tol = Number(val.tolerance);
+    if (isFinite(tol) && tol > 1) tol = tol / 100;
+    FUEL_CFG = TMS.fuel.setConfig({
+        empty: val.empty,
+        loaded: val.loaded,
+        tolerance: isFinite(tol) ? tol : TMS.fuel.DEFAULT_TOLERANCE
+    });
+    renderFuelCfgRows();
+    if (RECORDS.length) rebuild();
+});
+
 /* ------------------------------------------------------------------
    13. 交互
    ------------------------------------------------------------------ */
@@ -1132,6 +1443,12 @@ document.addEventListener('click', e => {
     }
     const s = SORT[dim];
     if (s.k === k) s.dir = -s.dir; else { s.k = k; s.dir = k === 'name' ? 1 : -1; }
+
+    if (dim === 'fuel') {
+        renderFuelHead();
+        renderFuelBody(FUEL_GROUPS);
+        return;
+    }
     renderDimHead(document.getElementById('th' + dim.charAt(0).toUpperCase() + dim.slice(1)), dim);
     renderDimBody(document.getElementById('tb' + dim.charAt(0).toUpperCase() + dim.slice(1)), DIM_GROUPS[dim + 's'], dim);
 });
@@ -1142,10 +1459,11 @@ document.querySelectorAll('.tl-tab').forEach(tab => {
         document.querySelectorAll('.tl-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         const name = tab.getAttribute('data-tab');
-        ['order', 'driver', 'vehicle', 'customer'].forEach(n => {
+        ['order', 'driver', 'vehicle', 'customer', 'fuel'].forEach(n => {
             document.getElementById('pane-' + n).style.display = (n === name ? '' : 'none');
         });
         if (name === 'order') markSortHeaders();
+        if (name === 'fuel') { renderFuelHead(); renderFuelBody(FUEL_GROUPS); }
     });
 });
 
@@ -1214,6 +1532,74 @@ document.getElementById('slaSave').addEventListener('click', async () => {
 });
 
 /* ------------------------------------------------------------------
+   14.1 油耗基准（空车 / 重车单位油耗 + 允许浮动）
+   ------------------------------------------------------------------ */
+function renderFuelCfgRows() {
+    const e = document.getElementById('fuelEmptyRate');
+    const l = document.getElementById('fuelLoadedRate');
+    const t = document.getElementById('fuelTolerance');
+    if (!e || !l || !t) return;
+    e.value = Number(FUEL_CFG.empty).toFixed(2);
+    l.value = Number(FUEL_CFG.loaded).toFixed(2);
+    t.value = +(Number(FUEL_CFG.tolerance) * 100).toFixed(2);
+}
+
+function openFuel() {
+    renderFuelCfgRows();
+    document.getElementById('fuelModal').classList.add('show');
+}
+function closeFuel() {
+    document.getElementById('fuelModal').classList.remove('show');
+}
+
+document.getElementById('btnFuel').addEventListener('click', openFuel);
+document.getElementById('fuelClose').addEventListener('click', closeFuel);
+document.getElementById('fuelCancel').addEventListener('click', closeFuel);
+document.getElementById('fuelModal').addEventListener('click', e => {
+    if (e.target.id === 'fuelModal') closeFuel();
+});
+
+document.getElementById('fuelReset').addEventListener('click', () => {
+    document.getElementById('fuelEmptyRate').value = TMS.fuel.DEFAULT_RATES.empty;
+    document.getElementById('fuelLoadedRate').value = TMS.fuel.DEFAULT_RATES.loaded;
+    document.getElementById('fuelTolerance').value = +(TMS.fuel.DEFAULT_TOLERANCE * 100).toFixed(2);
+});
+
+document.getElementById('fuelSave').addEventListener('click', async () => {
+    const empty = Number(document.getElementById('fuelEmptyRate').value);
+    const loaded = Number(document.getElementById('fuelLoadedRate').value);
+    const tolPct = Number(document.getElementById('fuelTolerance').value);
+
+    if (!(empty > 0) || !(loaded > 0)) { alert('单位油耗必须大于 0'); return; }
+    if (!isFinite(tolPct) || tolPct < 0) { alert('允许浮动不能为负数'); return; }
+
+    const btn = document.getElementById('fuelSave');
+    btn.disabled = true;
+    const label = btn.innerHTML;
+    btn.innerHTML = '保存中...';
+    try {
+        const payload = {
+            empty: empty,
+            loaded: loaded,
+            tolerance: Math.round(tolPct * 100) / 10000, // 5% -> 0.05
+            updatedAt: Date.now(),
+            by: TMS.session.name() || TMS.session.role()
+        };
+        await set(ref(db, 'tms/timeliness/fuel'), payload);
+        TMS.audit.log('油耗基准修改', 'tms/timeliness/fuel',
+            `空车 ${empty} L/km · 重车 ${loaded} L/km · 允许浮动 ${tolPct}%`);
+        FUEL_CFG = TMS.fuel.setConfig(payload);
+        rebuild();
+        closeFuel();
+    } catch (e) {
+        alert('保存失败：' + (e && e.message ? e.message : e));
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = label;
+    }
+});
+
+/* ------------------------------------------------------------------
    15. 导出
    ------------------------------------------------------------------ */
 document.getElementById('btnExport').addEventListener('click', () => {
@@ -1270,10 +1656,35 @@ document.getElementById('btnExportSum').addEventListener('click', () => {
     TMS.util.download('Timeliness_Appraisal_' + TMS.util.today() + '.csv', lines.join('\n'));
 });
 
+/* 油耗考核表：以"里程 × 单位油耗"为基准的司机指标 */
+document.getElementById('btnExportFuel').addEventListener('click', () => {
+    const head = ['司机', '有效单', '总单数', '里程(km)', '预设油量(L)', '额外油量(L)', '实际油量(L)',
+        '基准油量(L)', '标准单耗(L/km)', '实际单耗(L/km)', '单均超油率', '超油单', '平均超油(L)',
+        '油耗分', '等级', '基准空车(L/km)', '基准重车(L/km)', '允许浮动'];
+    const lines = [head.join(',')];
+
+    sortFuel(FUEL_GROUPS, SORT.fuel.k, SORT.fuel.dir).forEach(g => {
+        const row = [
+            g.name, g.fuelOrders, g.orders, g.km.toFixed(0),
+            g.preset.toFixed(2), g.extra.toFixed(2), g.actual.toFixed(2), g.standard.toFixed(2),
+            g.stdPerKm.toFixed(4), g.actualPerKm.toFixed(4),
+            (g.overRate * 100).toFixed(1) + '%',
+            g.overOrders, g.avgOverL.toFixed(2),
+            g.score === null ? '' : g.score.toFixed(1), g.grade || '',
+            Number(FUEL_CFG.empty).toFixed(2), Number(FUEL_CFG.loaded).toFixed(2),
+            (Number(FUEL_CFG.tolerance) * 100).toFixed(1) + '%'
+        ];
+        lines.push(row.map(v => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"').join(','));
+    });
+
+    TMS.util.download('Timeliness_Fuel_' + TMS.util.today() + '.csv', lines.join('\n'));
+});
+
 /* ------------------------------------------------------------------
    16. 启动
    ------------------------------------------------------------------ */
 renderSlaRows();
+renderFuelCfgRows();
 window.quick('all');
 </script>
 </body>

@@ -4,7 +4,9 @@
   "description": "一坨答辩，自己专用，专门喂屎，快走开",
   "main": "tools-check.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node tools-check.js . && node tools-core-unit-test.js && node tools-fuel-unit-test.js",
+    "test:smoke": "node tools-pages-smoke.js",
+    "test:e2e": "node tools-fuel-e2e.js"
   },
   "repository": {
     "type": "git",
