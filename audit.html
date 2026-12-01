@@ -167,6 +167,11 @@ document.getElementById('fFrom').addEventListener('change', applyFilter);
 document.getElementById('fTo').addEventListener('change', applyFilter);
 document.getElementById('fAction').addEventListener('change', applyFilter);
 ['fUser', 'fKey'].forEach(id => document.getElementById(id).addEventListener('input', applyFilter));
+
+/* 内联 onclick 在全局作用域查找，module 内的声明默认不外露，这里显式挂载 */
+if (typeof applyFilter === 'function' && typeof window.applyFilter === 'undefined') window.applyFilter = applyFilter;
+if (typeof exportCsv === 'function' && typeof window.exportCsv === 'undefined') window.exportCsv = exportCsv;
+if (typeof resetFilter === 'function' && typeof window.resetFilter === 'undefined') window.resetFilter = resetFilter;
 </script>
 </body>
 </html>

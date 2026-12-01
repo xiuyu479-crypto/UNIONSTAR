@@ -818,6 +818,21 @@ function showRechargeDetail(key) {
 
 applyLangUI();
 document.getElementById('fxDateInput').value = TMS.util.today();
+
+/* 内联 onclick 在全局作用域查找，module 内的声明默认不外露，这里显式挂载 */
+if (typeof addFxRate === 'function' && typeof window.addFxRate === 'undefined') window.addFxRate = addFxRate;
+if (typeof applyFilters === 'function' && typeof window.applyFilters === 'undefined') window.applyFilters = applyFilters;
+if (typeof batchInvoice === 'function' && typeof window.batchInvoice === 'undefined') window.batchInvoice = batchInvoice;
+if (typeof clearCheckPlates === 'function' && typeof window.clearCheckPlates === 'undefined') window.clearCheckPlates = clearCheckPlates;
+if (typeof deleteLog === 'function' && typeof window.deleteLog === 'undefined') window.deleteLog = deleteLog;
+if (typeof exportExcel === 'function' && typeof window.exportExcel === 'undefined') window.exportExcel = exportExcel;
+if (typeof handleBulkSpend === 'function' && typeof window.handleBulkSpend === 'undefined') window.handleBulkSpend = handleBulkSpend;
+if (typeof handleFinLogin === 'function' && typeof window.handleFinLogin === 'undefined') window.handleFinLogin = handleFinLogin;
+if (typeof handleRecharge === 'function' && typeof window.handleRecharge === 'undefined') window.handleRecharge = handleRecharge;
+if (typeof resetFilters === 'function' && typeof window.resetFilters === 'undefined') window.resetFilters = resetFilters;
+if (typeof revertLog === 'function' && typeof window.revertLog === 'undefined') window.revertLog = revertLog;
+if (typeof showRechargeDetail === 'function' && typeof window.showRechargeDetail === 'undefined') window.showRechargeDetail = showRechargeDetail;
+if (typeof toggleLang === 'function' && typeof window.toggleLang === 'undefined') window.toggleLang = toggleLang;
 </script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>

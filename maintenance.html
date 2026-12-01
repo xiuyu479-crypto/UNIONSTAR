@@ -779,6 +779,11 @@ function escapeHtml(s) {
     if (fromEl) fromEl.value = TMS.util.ymd(first);
     if (toEl) toEl.value = TMS.util.ymd(now);
 })();
+
+/* 内联 onclick 在全局作用域查找，module 内的声明默认不外露，这里显式挂载 */
+if (typeof renderMoves === 'function' && typeof window.renderMoves === 'undefined') window.renderMoves = renderMoves;
+if (typeof renderPartsLog === 'function' && typeof window.renderPartsLog === 'undefined') window.renderPartsLog = renderPartsLog;
+if (typeof renderWarnings === 'function' && typeof window.renderWarnings === 'undefined') window.renderWarnings = renderWarnings;
 </script>
 </body>
 </html>

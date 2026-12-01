@@ -14,8 +14,10 @@ import {
   readOa, writeOa, deleteOa,
   readAttendanceUsers, readAttendanceUser, writeAttendanceUser, deleteAttendanceUser,
   readAttendanceSchedule, writeAttendanceSchedule, deleteAttendanceSchedule,
+  readAttendanceSchedules,
   readAttendanceSettings, writeAttendanceSettings,
-  readAttendanceLogs, readAttendanceLog, writeAttendanceLog,
+  readAttendanceLogs, readAttendanceLogsAll, readAttendanceLog, writeAttendanceLog,
+  deleteAttendanceLog, deleteAttendanceLogsByDate,
   readFxRates, writeFxRate, readFxCurrencies, writeFxCurrencies,
   readSla, writeSla, readFuel, writeFuel,
   readAudit, writeAudit,
@@ -181,13 +183,16 @@ async function readValue(path) {
     }
     case 'attendance': {
       if (s[1] === 'users') {
-        if (s.length === 2) return readAttendanceUsers();
+        if (s.length <= 2) return readAttendanceUsers();
         return readAttendanceUser(s[2]);
       }
-      if (s[1] === 'schedules') return readAttendanceSchedule(s[2]);
+      if (s[1] === 'schedules') {
+        if (s.length <= 2) return readAttendanceSchedules();
+        return readAttendanceSchedule(s[2]);
+      }
       if (s[1] === 'settings') return readAttendanceSettings();
       if (s[1] === 'logs') {
-        if (s.length === 2) return {};
+        if (s.length <= 2) return readAttendanceLogsAll();
         if (s.length === 3) return readAttendanceLogs(s[2]);
         return readAttendanceLog(s[2], s[3]);
       }
@@ -390,6 +395,10 @@ async function removeValue(path) {
     case 'attendance':
       if (s[1] === 'users') return deleteAttendanceUser(s[2]);
       if (s[1] === 'schedules') return deleteAttendanceSchedule(s[2]);
+      if (s[1] === 'logs') {
+        if (s.length === 3) return deleteAttendanceLogsByDate(s[2]);
+        if (s.length >= 4) return deleteAttendanceLog(s[2], s[3]);
+      }
       return;
     case 'driver_advances': return deleteDriverAdvance(s[1]);
     default:
@@ -494,7 +503,10 @@ export async function update(refObj, value) {
   }
 }
 
-export async function push(refObj, value) {
+/* 不能用 async：Firebase 的 push() 同步返回一个 Ref（可再 .key / .child()），
+   同时它又是 thenable，可以 await。若声明成 async，返回值会变成 Promise，
+   调用方 push(...) 后取 .key 就得到 undefined，写入路径随之变成 undefined。 */
+export function push(refObj, value) {
   let id = newId();
   const parts = segs(refObj.path);
   if (parts[0] === 'fx' && parts[1] === 'rates') id = String(Date.now());

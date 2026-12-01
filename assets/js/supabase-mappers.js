@@ -1124,6 +1124,17 @@ export async function readAttendanceSchedule(employeeId) {
   return row ? scheduleShape(row) : null;
 }
 
+/* 整表读取排班：路径 tms/attendance/schedules 返回 { employeeId: schedule } */
+export async function readAttendanceSchedules() {
+  const rows = await all('attendance_schedules');
+  const out = {};
+  rows.forEach((r) => {
+    if (!r.employee_id) return;
+    out[r.employee_id] = scheduleShape(r);
+  });
+  return out;
+}
+
 export async function writeAttendanceSchedule(employeeId, payload, partial = false) {
   const current = partial ? await readAttendanceSchedule(employeeId) : null;
   const src = { ...(current || {}), ...(payload || {}) };
@@ -1179,6 +1190,24 @@ export async function readAttendanceLogs(date) {
   return out;
 }
 
+/* 整表读取考勤历史：路径 tms/attendance/logs 返回 { date: { employeeId: log } } */
+export async function readAttendanceLogsAll() {
+  const rows = await all('attendance_logs');
+  const out = {};
+  rows.forEach((r) => {
+    const date = r.work_date ? String(r.work_date) : '';
+    if (!date || !r.employee_id) return;
+    const bucket = out[date] = out[date] || {};
+    bucket[r.employee_id] = {
+      name: r.employee_name || '', dept: r.department || '',
+      eid: r.employee_id || '',
+      checkIn: r.check_in ? String(r.check_in).slice(0, 8) : '',
+      checkOut: r.check_out ? String(r.check_out).slice(0, 8) : ''
+    };
+  });
+  return out;
+}
+
 export async function readAttendanceLog(date, employeeId) {
   const rows = (await expect(supabase.from('attendance_logs').select('*').eq('work_date', date).eq('employee_id', employeeId).limit(1))) || [];
   const row = rows[0];
@@ -1200,6 +1229,14 @@ export async function writeAttendanceLog(date, employeeId, payload, partial = fa
     check_out: payload.checkOut || null
   };
   await expect(supabase.from('attendance_logs').upsert(row, { onConflict: 'work_date,employee_id' }));
+}
+
+export async function deleteAttendanceLog(date, employeeId) {
+  await expect(supabase.from('attendance_logs').delete().eq('work_date', date).eq('employee_id', employeeId));
+}
+
+export async function deleteAttendanceLogsByDate(date) {
+  await expect(supabase.from('attendance_logs').delete().eq('work_date', date));
 }
 
 /* ------------------------------------------------------------------ */
