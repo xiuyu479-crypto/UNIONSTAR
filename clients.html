@@ -225,7 +225,7 @@ TMS.session.requireLogin();</script>
         const div = document.createElement('div');
         div.className = 'contact-row';
         div.innerHTML = `
-            <input type="text" placeholder="姓名" class="c-name" value="${data ? data.name : ''}" required>
+            <input type="text" placeholder="姓名（可留空）" class="c-name" value="${data ? data.name : ''}">
             <input type="text" placeholder="职务" class="c-job" value="${data ? data.job : ''}">
             <input type="text" placeholder="电话" class="c-phone" value="${data ? data.phone : ''}">
             <input type="text" placeholder="微信" class="c-wechat" value="${data ? data.wechat : ''}">

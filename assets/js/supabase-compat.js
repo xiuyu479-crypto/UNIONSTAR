@@ -10,7 +10,7 @@ import {
   readFleetLogs, writeFleetLog, deleteFleetLog,
   readParts, writePart, deletePart, readPartQty, writePartQty,
   readPartMoves, writePartMove,
-  readMaintenanceLogs, writeMaintenanceLog,
+  readMaintenanceLogs, writeMaintenanceLog, deleteMaintenanceLog,
   readOa, writeOa, deleteOa,
   readAttendanceUsers, readAttendanceUser, writeAttendanceUser, deleteAttendanceUser,
   readAttendanceSchedule, writeAttendanceSchedule, deleteAttendanceSchedule,
@@ -20,7 +20,7 @@ import {
   readSla, writeSla, readFuel, writeFuel,
   readAudit, writeAudit,
   readDriverAdvances, writeDriverAdvance, deleteDriverAdvance,
-  writeOrderDraft
+  writeOrderDraft, readOrderDrafts, readOrderDraft, deleteOrderDraft
 } from './supabase-mappers.js';
 
 function segs(path) {
@@ -148,9 +148,9 @@ async function readValue(path) {
     }
     case 'fleetFinance': {
       const all = await readFleetLogs();
-      if (s.length <= 2) return all;
-      const row = all[s[2]];
-      return s[3] && row ? row[s[3]] : row;
+      if (s.length <= 1) return all;
+      const row = all[s[1]];
+      return s[2] && row ? row[s[2]] : row;
     }
     case 'parts_catalog': {
       const all = await readParts();
@@ -208,7 +208,8 @@ async function readValue(path) {
     case 'driver_advances':
       return readDriverAdvances();
     case 'order_drafts':
-      return {};
+      if (s.length <= 1) return readOrderDrafts();
+      return readOrderDraft(s[1]);
     default:
       throw new Error('Unsupported Supabase path: ' + path);
   }
@@ -281,11 +282,9 @@ async function writeValue(path, payload, partial = false) {
       if (s.length === 1) {
         for (const [id, value] of Object.entries(payload || {})) await writeFleetLog(id, value, false);
       } else if (s.length === 2) {
-        for (const [id, value] of Object.entries(payload || {})) await writeFleetLog(id, value, partial);
+        await writeFleetLog(s[1], payload, partial);
       } else if (s.length === 3) {
-        await writeFleetLog(s[2], payload, partial);
-      } else {
-        await writeFleetLog(s[2], { [s[3]]: payload }, true);
+        await writeFleetLog(s[1], { [s[2]]: payload }, true);
       }
       return;
     case 'parts_catalog':
@@ -383,8 +382,10 @@ async function removeValue(path) {
     case 'orders':
     case 'completed_orders': return deleteOrder(s[1]);
     case 'order_locations': return deleteOrderLocation(s[1]);
-    case 'fleetFinance': return deleteFleetLog(s[2]);
+    case 'fleetFinance': return deleteFleetLog(s[1]);
     case 'parts_catalog': return deletePart(s[1]);
+    case 'maintenance_logs': return deleteMaintenanceLog(s[1]);
+    case 'order_drafts': return deleteOrderDraft(s[1]);
     case 'oa': return deleteOa(s[1], s[2]);
     case 'attendance':
       if (s[1] === 'users') return deleteAttendanceUser(s[2]);
@@ -394,6 +395,39 @@ async function removeValue(path) {
     default:
       throw new Error('Unsupported delete path: ' + path);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Local change notification                                           */
+/* ------------------------------------------------------------------ */
+/* Firebase 的 onValue 会在写入后立刻把新数据推回页面。
+   Supabase 靠 Realtime 推送，但 Realtime 需要表加入 publication，
+   且 WebSocket 可能被代理/网络拦截。为保证写完立即刷新，
+   这里在写入成功后本地触发一次重新读取，作为实时推送的兜底。 */
+const localListeners = new Set();
+let notifyTimer = null;
+
+/* 同一浏览器的多个标签页之间同步：任意一页写入后，
+   其他页面也会重新读取，避免"这页改了那页不更新"。 */
+let syncChannel = null;
+try {
+  if (typeof BroadcastChannel === 'function') {
+    syncChannel = new BroadcastChannel('tms-data-sync');
+    syncChannel.onmessage = () => notifyLocal(false);
+  }
+} catch (e) { syncChannel = null; }
+
+function notifyLocal(broadcast = true) {
+  if (notifyTimer) return;
+  if (broadcast && syncChannel) {
+    try { syncChannel.postMessage({ at: Date.now() }); } catch (e) { /* ignore */ }
+  }
+  notifyTimer = setTimeout(() => {
+    notifyTimer = null;
+    localListeners.forEach((entry) => {
+      if (!entry.stopped) entry.emit();
+    });
+  }, 120);
 }
 
 export async function get(refOrQuery) {
@@ -411,45 +445,53 @@ export async function get(refOrQuery) {
 }
 
 export async function set(refObj, value) {
-  if (value === null || value === undefined) {
-    await removeValue(refObj.path);
-    return;
+  try {
+    if (value === null || value === undefined) {
+      await removeValue(refObj.path);
+      return;
+    }
+    await writeValue(refObj.path, value, false);
+  } finally {
+    notifyLocal();
   }
-  await writeValue(refObj.path, value, false);
 }
 
 export async function update(refObj, value) {
-  const path = refObj.path;
-  if (!path || segs(path).length === 0) {
-    for (const [key, val] of Object.entries(value || {})) {
-      if (val === null) {
-        if (/^tms\/orders\//.test(key)) {
-          const id = segs(key)[1];
-          await writeOrder(id, { archivedAt: Date.now() }, true);
+  try {
+    const path = refObj.path;
+    if (!path || segs(path).length === 0) {
+      for (const [key, val] of Object.entries(value || {})) {
+        if (val === null) {
+          if (/^tms\/orders\//.test(key)) {
+            const id = segs(key)[1];
+            await writeOrder(id, { archivedAt: Date.now() }, true);
+          } else {
+            await removeValue(key);
+          }
         } else {
-          await removeValue(key);
+          await writeValue(key, val, false);
         }
-      } else {
-        await writeValue(key, val, false);
       }
+      return;
     }
-    return;
-  }
-  const parts = segs(path);
-  const collectionRoots = ['clients', 'orders', 'completed_orders', 'dispatch', 'vehicles', 'drivers', 'parts_catalog', 'parts_moves', 'maintenance_logs', 'driver_advances', 'audit_logs'];
-  if (collectionRoots.includes(parts[0]) && parts.length === 1) {
-    for (const [key, val] of Object.entries(value || {})) {
-      await writeValue(path + '/' + key, val, false);
+    const parts = segs(path);
+    const collectionRoots = ['clients', 'orders', 'completed_orders', 'dispatch', 'vehicles', 'drivers', 'parts_catalog', 'parts_moves', 'maintenance_logs', 'driver_advances', 'audit_logs'];
+    if (collectionRoots.includes(parts[0]) && parts.length === 1) {
+      for (const [key, val] of Object.entries(value || {})) {
+        await writeValue(path + '/' + key, val, false);
+      }
+      return;
     }
-    return;
-  }
-  if (parts[0] === 'fleetFinance' && parts.length === 2) {
-    for (const [key, val] of Object.entries(value || {})) {
-      await writeValue(path + '/' + key, val, false);
+    if (parts[0] === 'fleetFinance' && parts.length === 2) {
+      for (const [key, val] of Object.entries(value || {})) {
+        await writeValue(path + '/' + key, val, false);
+      }
+      return;
     }
-    return;
+    await writeValue(path, value, true);
+  } finally {
+    notifyLocal();
   }
-  await writeValue(path, value, true);
 }
 
 export async function push(refObj, value) {
@@ -466,7 +508,11 @@ export async function push(refObj, value) {
 }
 
 export async function remove(refObj) {
-  await removeValue(refObj.path);
+  try {
+    await removeValue(refObj.path);
+  } finally {
+    notifyLocal();
+  }
 }
 
 export async function runTransaction(refObj, updater) {
@@ -531,24 +577,27 @@ function tablesForPath(path) {
 
 export function onValue(refObj, callback, options = {}) {
   const path = refObj.path;
-  let stopped = false;
+  const entry = { stopped: false, emit: null };
   let timer = null;
   let channel = null;
 
-  const emit = async () => {
-    if (stopped) return;
+  entry.emit = async () => {
+    if (entry.stopped) return;
     try {
       const snap = await get(refObj);
-      if (!stopped) callback(snap);
+      if (!entry.stopped) callback(snap);
     } catch (e) {
       console.warn('[TMS supabase] read failed', path, e);
     }
   };
+  const emit = entry.emit;
 
   if (options.onlyOnce) {
     emit();
-    return () => { stopped = true; };
+    return () => { entry.stopped = true; };
   }
+
+  localListeners.add(entry);
 
   const tables = tablesForPath(path);
   if (tables.length) {
@@ -563,7 +612,8 @@ export function onValue(refObj, callback, options = {}) {
   }
   emit();
   return () => {
-    stopped = true;
+    entry.stopped = true;
+    localListeners.delete(entry);
     clearTimeout(timer);
     if (channel) supabase.removeChannel(channel);
   };

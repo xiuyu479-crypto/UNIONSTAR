@@ -898,6 +898,11 @@ export async function writeMaintenanceLog(id, payload) {
   if (parts.length) await expect(supabase.from('maintenance_parts_used').insert(parts));
 }
 
+export async function deleteMaintenanceLog(id) {
+  await expect(supabase.from('maintenance_parts_used').delete().eq('maintenance_log_id', id));
+  await expect(supabase.from('maintenance_logs').delete().eq('id', id));
+}
+
 /* ------------------------------------------------------------------ */
 /* OA requests                                                         */
 /* ------------------------------------------------------------------ */
@@ -1359,4 +1364,20 @@ export async function writeOrderDraft(id, payload) {
     payload,
     created_by: payload && payload.by ? payload.by : null
   }, { onConflict: 'id' }));
+}
+
+export async function readOrderDrafts() {
+  const rows = await all('order_drafts');
+  const out = {};
+  rows.forEach((r) => { out[r.id] = r.payload || {}; });
+  return out;
+}
+
+export async function readOrderDraft(id) {
+  const row = await one('order_drafts', 'id', id);
+  return row ? (row.payload || {}) : null;
+}
+
+export async function deleteOrderDraft(id) {
+  await expect(supabase.from('order_drafts').delete().eq('id', id));
 }
