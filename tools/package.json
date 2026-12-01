@@ -1,7 +1,7 @@
 {
-  "name": "cjsmartcargotms",
+  "name": "unionstar",
   "version": "1.0.0",
-  "description": "一坨答辩，自己专用，专门喂屎，快走开",
+  "description": "UNIONSTAR TMS 项目工具集",
   "main": "tools-check.js",
   "scripts": {
     "test": "node tools-check.js . && node tools-core-unit-test.js && node tools-fuel-unit-test.js",
@@ -10,15 +10,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xiuyu479-crypto/cjsmartcargotms.git"
+    "url": "git+https://github.com/xiuyu479-crypto/UNIONSTAR.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/xiuyu479-crypto/cjsmartcargotms/issues"
+    "url": "https://github.com/xiuyu479-crypto/UNIONSTAR/issues"
   },
-  "homepage": "https://github.com/xiuyu479-crypto/cjsmartcargotms#readme",
+  "homepage": "https://github.com/xiuyu479-crypto/UNIONSTAR#readme",
   "dependencies": {
     "puppeteer-core": "^22.15.0"
   }
