@@ -4,9 +4,6 @@
     <meta charset="utf-8">
     <title>车队财务与票据 - TMS</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-    
     <style>
         body { background: #f8f9fa; font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; color: #333; } /* 增大整体字号 */
         .card { border: none; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); } /* 增强阴影，使更专业 */
@@ -302,17 +299,11 @@
     </div>
 </div>
 
-<script>
-// --- 初始化 Firebase ---
-const firebaseConfig = {
-    apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
-    authDomain: "cjsmartcargo-datebase.firebaseapp.com",
-    databaseURL: "https://cjsmartcargo-datebase-default-rtdb.firebaseio.com",
-    projectId: "cjsmartcargo-datebase"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-// 说明：本页不再使用 Firebase Auth 登录，身份由 password.html + /api/auth 统一签发
+<script type="module">
+import { initializeApp, getDatabase } from './assets/js/supabase-compat.js';
+// --- 初始化 Supabase ---
+const db = getDatabase(initializeApp());
+// 说明：身份由 password.html + Supabase Auth 统一签发
 
 // --- 权限变量 ---
 let isAdmin = false;

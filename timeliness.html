@@ -315,18 +315,12 @@ TMS.session.requireRole(['admin']);
 </div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-app.js";
-import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-database.js";
+import { initializeApp } from "./assets/js/supabase-compat.js";
+import { getDatabase, ref, onValue, set } from "./assets/js/supabase-compat.js";
 
-const firebaseConfig = {
-    apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
-    authDomain: "cjsmartcargo-datebase.firebaseapp.com",
-    databaseURL: "https://cjsmartcargo-datebase-default-rtdb.firebaseio.com",
-    projectId: "cjsmartcargo-datebase",
-    storageBucket: "cjsmartcargo-datebase.firebasestorage.app"
-};
+const supabaseConfig = window.SUPABASE_CONFIG || {};
 
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(supabaseConfig);
 const db = getDatabase(app);
 
 // 审计：与其它页面一致，写 tms/audit_logs
@@ -1348,30 +1342,6 @@ onValue(ref(db, 'tms/orders'), snap => {
 }, err => {
     console.warn('[timeliness] orders 读取失败', err);
 });
-
-/* 现场网络差时实时连接首包可能很慢（现场实测可到十几秒）。
-   先等 3.5 秒，只对仍未拿到首包的路径用 REST 拉一次冷数据垫底；
-   实时首包到达后 onValue 会覆盖并继续接管更新。 */
-(function warmUp() {
-    const base = firebaseConfig.databaseURL;
-    const pull = path => fetch(base + '/' + path + '.json', { cache: 'no-store' })
-        .then(r => (r.ok ? r.json() : null)).catch(() => null);
-
-    setTimeout(() => {
-        const jobs = [
-            READY.archived ? Promise.resolve(null) : pull('tms/completed_orders'),
-            READY.orders ? Promise.resolve(null) : pull('tms/orders'),
-            READY.drivers ? Promise.resolve(null) : pull('tms/drivers')
-        ];
-        Promise.all(jobs).then(res => {
-            let touched = false;
-            if (res[0] && !READY.archived) { RAW.archived = res[0]; touched = true; }
-            if (res[1] && !READY.orders) { RAW.live = res[1]; touched = true; }
-            if (res[2] && !READY.drivers) { DRIVER_DIR = indexDrivers(res[2]); touched = true; }
-            if (touched) rebuild();
-        });
-    }, 3500);
-})();
 
 onValue(ref(db, 'tms/drivers'), snap => {
     DRIVER_DIR = indexDrivers(snap.val() || {});

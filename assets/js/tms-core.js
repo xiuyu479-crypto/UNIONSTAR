@@ -95,6 +95,11 @@
             try {
                 FIN_KEYS.forEach(function (k) { global.localStorage.removeItem(k); });
             } catch (e) { /* ignore */ }
+            try {
+                if (global.__TMS_SUPABASE__ && global.__TMS_SUPABASE__.auth) {
+                    global.__TMS_SUPABASE__.auth.signOut({ scope: 'local' }).catch(function () {});
+                }
+            } catch (e) { /* ignore */ }
         },
 
         loginUrl: function () {

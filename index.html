@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>CJ SmartCargo Zambia TMS</title>
+<title>UNIONSTAR Zambia TMS</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <style>
@@ -246,7 +246,7 @@ TMS.session.requireLogin();
         <span class="appbar-logo"><i class="bi bi-truck"></i></span>
         <div>
             <div class="appbar-title" id="mainTitle">TMS 综合管理</div>
-            <div class="appbar-sub">CJ SmartCargo · Zambia</div>
+            <div class="appbar-sub">UNIONSTAR · Zambia</div>
         </div>
     </div>
     <div class="appbar-right">
@@ -545,9 +545,8 @@ function updateCard(id, text, iconName){
 
 window.onload = applyLang;
 </script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script>
+<script type="module">
+import { initializeApp, getDatabase } from './assets/js/supabase-compat.js';
 /* ==========================================================================
    首页模块右上角消息提醒
    口径：
@@ -558,19 +557,7 @@ window.onload = applyLang;
      btn6 车辆维护    → tms/vehicles 中 maintaining === true（正在维护）
    其它模块不显示角标。
    ========================================================================== */
-const badgeFirebaseConfig = {
-    apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
-    authDomain: "cjsmartcargo-datebase.firebaseapp.com",
-    databaseURL: "https://cjsmartcargo-datebase-default-rtdb.firebaseio.com",
-    projectId: "cjsmartcargo-datebase"
-};
-let badgeDb = null;
-try {
-    firebase.initializeApp(badgeFirebaseConfig);
-    badgeDb = firebase.database();
-} catch (e) {
-    console.warn('[badge] Firebase 初始化失败，首页角标停用', e);
-}
+let badgeDb = getDatabase(initializeApp());
 
 const BADGE_CARDS = { btn1: 'dispatch', btn2: 'monitor', btn4: 'oa', btn5: 'completed', btn6: 'maintenance' };
 

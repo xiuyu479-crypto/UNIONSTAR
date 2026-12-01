@@ -111,18 +111,12 @@ TMS.session.requireLogin();</script>
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-        import { getDatabase, ref, push, onValue, update, get, set, remove } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+        import { initializeApp } from "./assets/js/supabase-compat.js";
+        import { getDatabase, ref, push, onValue, update, get, set, remove } from "./assets/js/supabase-compat.js";
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
-            authDomain: "cjsmartcargo-datebase.firebaseapp.com",
-            databaseURL: "https://cjsmartcargo-datebase-default-rtdb.firebaseio.com",
-            projectId: "cjsmartcargo-datebase",
-            storageBucket: "cjsmartcargo-datebase.firebasestorage.app"
-        };
+        const supabaseConfig = window.SUPABASE_CONFIG || {};
 
-        const app = initializeApp(firebaseConfig);
+        const app = initializeApp(supabaseConfig);
         const db = getDatabase(app);
 
         // 初始化下拉菜单

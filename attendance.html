@@ -394,20 +394,12 @@
 </div>
 
 <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-    import { getDatabase, ref, set, get, update, onValue, push } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+    import { initializeApp } from "./assets/js/supabase-compat.js";
+    import { getDatabase, ref, set, get, update, onValue, push } from "./assets/js/supabase-compat.js";
 
-    const firebaseConfig = {
-        apiKey: "AIzaSyDEbePpsrXwD8Okqa93UOGUFE37c8SFHS0",
-        authDomain: "cjsmartcargo-datebase.firebaseapp.com",
-        databaseURL: "https://cjsmartcargo-datebase-default-rtdb.firebaseio.com",
-        projectId: "cjsmartcargo-datebase",
-        storageBucket: "cjsmartcargo-datebase.firebasestorage.app",
-        messagingSenderId: "751451468006",
-        appId: "1:751451468006:web:a3cbd33cf3c2b29f624b27"
-    };
+    const supabaseConfig = window.SUPABASE_CONFIG || {};
 
-    const app = initializeApp(firebaseConfig);
+    const app = initializeApp(supabaseConfig);
     const db = getDatabase(app);
 
     // 审计日志写入（与其它模块一致，改考勤规则留痕）
