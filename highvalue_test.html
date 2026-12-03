@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>高价值配件电子档案（本地测试）- UNIONSTAR TMS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<script>
+// 测试页只允许本机 / 内网访问；部署到公网域名时自动回到正式页，避免测试数据页暴露
+(function () {
+    var h = location.hostname;
+    var isLocal = !h || h === 'localhost' || h === '127.0.0.1' || h === '::1' ||
+        /^192\.168\./.test(h) || /^10\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+    if (!isLocal) location.replace('highvalue.html');
+})();
+</script>
+<link rel="stylesheet" href="assets/css/theme.css">
+<link rel="stylesheet" href="assets/css/highvalue.css">
+</head>
+<body>
+
+<div class="nav-header">
+    <div class="nav-title"><i class="bi bi-shield-check"></i> 高价值配件 / 本地测试版</div>
+    <div style="display: flex; gap: 8px; margin-left: auto;">
+        <a href="maintenance.html" class="btn-nav"><i class="bi bi-arrow-left"></i> 维护中心</a>
+        <a href="index.html" class="btn-nav"><i class="bi bi-house"></i> 主页</a>
+    </div>
+</div>
+
+<div class="hv-wrap">
+    <div class="hv-testbar">
+        <span><i class="bi bi-info-circle"></i> <b>本地测试模式</b></span>
+        <span>数据只保存在当前浏览器 localStorage，不会写入云端；可放心测试登记、修改与留痕。仅限本机 / 内网访问。</span>
+        <button type="button" class="btn btn-outline" id="hvResetDemo">
+            <i class="bi bi-arrow-counterclockwise"></i> 重置演示数据
+        </button>
+    </div>
+
+    <div id="hvApp">
+        <div class="hv-empty"><i class="bi bi-hourglass-split"></i><b>正在加载本地演示数据…</b><span>请稍候</span></div>
+    </div>
+</div>
+
+<script src="assets/js/tms-core.js"></script>
+<script src="assets/js/hv-icons.js"></script>
+<script src="assets/js/highvalue.js"></script>
+<script src="assets/js/highvalue-demo-store.js"></script>
+<script>
+(function () {
+    var store = HVDemo.createStore({ storageKey: 'tms_hv_demo_v1' });
+    window.__hvDemoStore = store;
+
+    HV.mount({
+        el: document.getElementById('hvApp'),
+        store: store,
+        user: '本地测试员',
+        readOnly: false,
+        mode: 'demo'
+    });
+
+    document.getElementById('hvResetDemo').addEventListener('click', function () {
+        if (!confirm('重置后本地测试数据会恢复为初始演示数据，当前填写的内容将丢失。确定继续？')) return;
+        store.reset().then(function () { location.reload(); });
+    });
+})();
+</script>
+</body>
+</html>

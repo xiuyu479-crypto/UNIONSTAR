@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>高价值配件电子档案 - UNIONSTAR TMS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+    .hv-boot-error {
+        max-width: 1240px;
+        margin: 16px auto 0;
+        padding: 12px 16px;
+        background: var(--c-danger-soft);
+        border: 1px solid #fbd5d1;
+        border-radius: 12px;
+        color: #b42318;
+        font-size: 13px;
+        line-height: 1.75;
+    }
+    .hv-boot-error b { display: block; margin-bottom: 2px; }
+    .hv-boot-error code {
+        background: #fff;
+        padding: 1px 5px;
+        border-radius: 4px;
+        border: 1px solid #fbd5d1;
+        font-size: 12px;
+    }
+</style>
+<link rel="stylesheet" href="assets/css/theme.css">
+<link rel="stylesheet" href="assets/css/highvalue.css">
+<script src="assets/js/tms-core.js"></script>
+<script>// 登录校验：凭证存 sessionStorage，关闭浏览器/退出登录后需重新输密码
+TMS.session.requireLogin();</script>
+<script src="assets/js/hv-icons.js"></script>
+<script src="assets/js/highvalue.js"></script>
+</head>
+<body>
+
+<div class="nav-header">
+    <div class="nav-title" id="hvNavTitle"><i class="bi bi-shield-check"></i> 高价值配件 / High-value Parts</div>
+    <div style="display: flex; gap: 8px; margin-left: auto;">
+        <a href="maintenance.html" class="btn-nav"><i class="bi bi-arrow-left"></i> 维护中心</a>
+        <a href="index.html" class="btn-nav"><i class="bi bi-house"></i> 主页</a>
+    </div>
+</div>
+
+<div class="hv-wrap">
+    <div id="hvBootError" class="hv-boot-error" role="alert" hidden></div>
+    <div id="hvApp">
+        <div class="hv-empty"><i class="bi bi-hourglass-split"></i><b>正在加载高价值配件档案…</b><span>请稍候</span></div>
+    </div>
+</div>
+
+<script type="module">
+import { supabase } from './assets/js/supabase-client.js';
+import { readVehicles, writeAudit } from './assets/js/supabase-mappers.js';
+
+const META = 'vehicle_high_value';
+const ITEMS = 'vehicle_high_value_items';
+
+const appEl = document.getElementById('hvApp');
+const errEl = document.getElementById('hvBootError');
+
+// 所有页面共用的审计日志（Supabase audit_logs）
+TMS.audit.bind(p => writeAudit(p));
+
+function escapeHtml(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
+function ms(v) {
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return v;
+    const direct = Number(v);
+    if (Number.isFinite(direct) && String(v).length >= 10) return direct;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : 0;
+}
+
+function iso(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return new Date(v).toISOString();
+    const d = new Date(v);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+}
+
+function historyOf(raw) {
+    let arr = raw;
+    if (typeof arr === 'string') {
+        try { arr = JSON.parse(arr); } catch (e) { arr = []; }
+    }
+    if (!Array.isArray(arr)) {
+        arr = arr && typeof arr === 'object' ? Object.keys(arr).map(k => arr[k]) : [];
+    }
+    return arr.filter(x => x && typeof x === 'object').map(x => ({
+        at: Number(x.at) || 0,
+        by: x.by || '',
+        from: x.from ? String(x.from).toUpperCase() : '',
+        to: x.to ? String(x.to).toUpperCase() : '',
+        note: x.note || ''
+    })).sort((a, b) => a.at - b.at);
+}
+
+function itemRecord(row) {
+    const updated = ms(row.updated_at);
+    return {
+        code: row.code || '',
+        firstAt: ms(row.first_at) || updated,
+        updatedAt: updated,
+        by: row.created_by || '',
+        history: historyOf(row.history)
+    };
+}
+
+function buildArchive(metaRows, itemRows) {
+    const out = {};
+
+    metaRows.forEach(row => {
+        out[row.vehicle_id] = {
+            model: row.model || '',
+            tires: {},
+            battery: null,
+            plug: null,
+            updatedAt: ms(row.updated_at)
+        };
+    });
+
+    itemRows.forEach(row => {
+        const arc = out[row.vehicle_id] || (out[row.vehicle_id] = {
+            model: '', tires: {}, battery: null, plug: null, updatedAt: 0
+        });
+        const rec = itemRecord(row);
+        if (row.item_type === 'tire') {
+            if (row.position) arc.tires[row.position] = rec;
+        } else if (row.item_type === 'battery' || row.item_type === 'plug') {
+            arc[row.item_type] = rec;
+        }
+        if (rec.updatedAt > arc.updatedAt) arc.updatedAt = rec.updatedAt;
+    });
+
+    return out;
+}
+
+async function readArchive() {
+    const [metaRes, itemRes] = await Promise.all([
+        supabase.from(META).select('*'),
+        supabase.from(ITEMS).select('*')
+    ]);
+    if (metaRes.error) throw metaRes.error;
+    if (itemRes.error) throw itemRes.error;
+    return buildArchive(metaRes.data || [], itemRes.data || []);
+}
+
+function friendlyMessage(e) {
+    const raw = (e && (e.message || e.error_description || e.details || e.hint)) || String(e || '');
+    if (/does not exist|42P01|schema cache|Could not find the table|relation .* does not exist/i.test(raw)) {
+        return '数据库还没有高价值配件表。请先在 Supabase SQL Editor 执行 ' +
+            '<code>supabase/migrations/20261203_high_value_parts.sql</code>，或运行 <code>supabase db push</code>，然后刷新本页。';
+    }
+    if (/JWT|token|auth|permission|row-level security|anonymous/i.test(raw)) {
+        return 'Supabase 登录状态或权限异常，请退出后重新登录。';
+    }
+    return '读取失败：' + escapeHtml(raw) + '。请检查网络或 Supabase 配置。';
+}
+
+function showBootError(html) {
+    if (!errEl) return;
+    errEl.hidden = false;
+    errEl.innerHTML = '<b>高价值配件暂时无法读取</b><span>' + html + '</span>';
+}
+
+function hideBootError() {
+    if (!errEl) return;
+    errEl.hidden = true;
+    errEl.innerHTML = '';
+}
+
+function historyForDb(raw) {
+    return (Array.isArray(raw) ? raw : []).map(x => ({
+        at: Number(x && x.at) || 0,
+        by: (x && x.by) || '',
+        from: (x && x.from) || '',
+        to: (x && x.to) || '',
+        note: (x && x.note) || ''
+    }));
+}
+
+async function upsertItem(vehicleId, itemType, position, rec) {
+    const row = {
+        vehicle_id: vehicleId,
+        item_type: itemType,
+        position: position || '',
+        code: rec.code,
+        first_at: iso(rec.firstAt),
+        updated_at: iso(rec.updatedAt) || new Date().toISOString(),
+        created_by: rec.by || null,
+        history: historyForDb(rec.history)
+    };
+    const { error } = await supabase
+        .from(ITEMS)
+        .upsert(row, { onConflict: 'vehicle_id,item_type,position' });
+    if (error) throw error;
+}
+
+const store = {
+    // 页面只读取一张业务视图：{ vehicles, archive }
+    // archive[vehicleId] = { model, tires:{pos:record}, battery, plug, updatedAt }
+    watch(cb) {
+        let stopped = false;
+        let vehicles = {};
+        let archive = {};
+        let vehiclesReady = false;
+        let archiveReady = false;
+
+        const emit = () => {
+            if (!stopped && vehiclesReady && archiveReady) cb({ vehicles, archive });
+        };
+
+        const loadVehicles = async () => {
+            try {
+                vehicles = await readVehicles();
+            } catch (e) {
+                console.warn('[highvalue] vehicles load failed', e);
+                vehicles = {};
+                showBootError(friendlyMessage(e));
+            }
+            vehiclesReady = true;
+            emit();
+        };
+
+        const loadArchive = async () => {
+            try {
+                archive = await readArchive();
+                hideBootError();
+            } catch (e) {
+                console.warn('[highvalue] archive load failed', e);
+                archive = {};
+                showBootError(friendlyMessage(e));
+            }
+            archiveReady = true;
+            emit();
+        };
+
+        loadVehicles();
+        loadArchive();
+
+        const channel = supabase.channel('highvalue-' + Math.random().toString(36).slice(2, 8));
+        channel.on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => loadVehicles());
+        channel.on('postgres_changes', { event: '*', schema: 'public', table: META }, () => loadArchive());
+        channel.on('postgres_changes', { event: '*', schema: 'public', table: ITEMS }, () => loadArchive());
+        channel.subscribe();
+
+        return () => {
+            stopped = true;
+            try { supabase.removeChannel(channel); } catch (e) { /* ignore */ }
+        };
+    },
+
+    async saveTire(vehicleId, position, record) {
+        await upsertItem(vehicleId, 'tire', position, record);
+    },
+
+    async saveModel(vehicleId, modelId) {
+        const { error } = await supabase
+            .from(META)
+            .upsert({
+                vehicle_id: vehicleId,
+                model: modelId,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'vehicle_id' });
+        if (error) throw error;
+    },
+
+    async saveSimple(vehicleId, part, record) {
+        await upsertItem(vehicleId, part, '', record);
+    },
+
+    audit(action, target, detail) {
+        TMS.audit.log(action, target, detail);
+    }
+};
+
+// 启动前先探一次表，缺表 / 未登录时给出明确提示，而不是一直转圈
+async function boot() {
+    try {
+        await Promise.all([readVehicles(), readArchive()]);
+        hideBootError();
+    } catch (e) {
+        showBootError(friendlyMessage(e));
+    }
+
+    HV.mount({
+        el: appEl,
+        store: store,
+        user: TMS.session.name() || TMS.session.role() || '未登录',
+        readOnly: TMS.session.role() === 'viewer',
+        mode: 'live'
+    });
+}
+
+boot();
+</script>
+</body>
+</html>

@@ -15,3 +15,11 @@ https://github.com/xiuyu479-crypto/UNIONSTAR
 
 如果所在网络无法直连 `*.supabase.co`，可在加载页面前设置
 `window.SUPABASE_URL_OVERRIDE` 为可访问的 Supabase 代理地址。
+
+## 高价值配件电子档案
+
+- 页面：`highvalue.html`（维护中心「高价值配件」入口）
+- 表结构迁移：`supabase/migrations/20261203_high_value_parts.sql`
+- 本地测试页：`highvalue_test.html`（仅本机 / 内网，数据存 localStorage）
+- 如果正式页提示缺少表，请先在 Supabase SQL Editor 执行上述迁移，或运行 `supabase db push`。
+- 数据表：`vehicle_high_value`（车型）、`vehicle_high_value_items`（胎位 / 电瓶 / 火花塞编码与修改记录）
