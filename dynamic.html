@@ -15,6 +15,13 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f5f7fb;margin:0;color:#2
 .orderInfo{display:flex;gap:12px;align-items:flex-start;flex:1;min-width:0}
 .tag{padding:6px 8px;border-radius:6px;background:var(--c-primary);color:white;font-weight:600;flex:0 0 auto}
 .meta{font-size:13px;color:#333;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+/* --- 司机端链接设备绑定 --- */
+.lock-line{font-size:12px;color:#5b6b7f;margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:6px 9px;background:#f7f9fc;border:1px solid #e8edf4;border-radius:6px}
+.lock-line.bound{color:#1f5f9e;background:#f2f7ff;border-color:#dfeaf9}
+.lock-line b{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lock-line .lockResetBtn{background:var(--c-danger-soft);color:var(--c-danger)}
+.lock-line .lock-note{color:#8a94a6}
 /* --- 位置监控 --- */
 .loc-line{font-size:12px;color:#2f6f4f;margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .loc-line.stale{color:#946200}
@@ -129,11 +136,14 @@ const db = getDatabase(app);
 const ORDERS_PATH = TMS.paths.ORDERS;
 const COMPLETED_PATH = TMS.paths.COMPLETED;
 const LOC_PATH = TMS.paths.LOCATIONS;
+const LOCK_PATH = 'tms/order_locks';
 const EXPANDED_KEY = 'tms_expanded_orders';
 const CUS_EXPANDED_KEY = 'tms_cus_expanded';
 
 // 位置独立订阅：新节点优先，历史订单内嵌的 location 字段自动回落
 let LOC_MAP = {};
+// 司机端链接设备绑定：orderId -> { deviceCode, deviceLabel, boundAt }
+let LOCK_MAP = {};
 // 当前列表的订单索引，供位置更新时做局部 DOM 刷新
 const ORDER_INDEX = {};
 
@@ -236,6 +246,13 @@ onValue(ref(db, LOC_PATH), snap=>{
   refreshLocLines();
 });
 
+/* 司机端链接设备绑定：只读展示（写操作走 report.html 的绑定函数），
+   管理员可在详情里解除绑定，便于司机换手机 / 丢手机。 */
+onValue(ref(db, LOCK_PATH), snap=>{
+  LOCK_MAP = snap.val() || {};
+  refreshLockLines();
+});
+
 // group
 function groupByCustomer(data){
   const map = {};
@@ -324,6 +341,66 @@ function refreshLocLines() {
   });
 }
 
+/* 设备绑定：显示订单锁在哪台设备上；管理员可重置（司机换机/丢机） */
+function lockLineHtml(order) {
+  const oid = TMS.loc.keyOf(order);
+  const lock = LOCK_MAP[oid];
+  const admin = TMS.session.isAdmin();
+  if (!lock) {
+    return '<div class="lock-line" data-lock-order="' + escapeHtml(oid) + '">' +
+      '<i class="bi bi-unlock"></i> ' + trans('设备绑定', 'Device lock') + ': ' +
+      '<span class="lock-note">' + trans('未绑定（司机首次打开链接时自动绑定）', 'Not bound yet (binds on first open)') + '</span>' +
+      '</div>';
+  }
+  const reset = admin
+    ? ' <button class="smallBtn lockResetBtn" data-order="' + escapeHtml(oid) + '"><i class="bi bi-arrow-repeat"></i> ' +
+      trans('重置绑定', 'Reset') + '</button>'
+    : '';
+  return '<div class="lock-line bound" data-lock-order="' + escapeHtml(oid) + '">' +
+    '<i class="bi bi-phone-lock"></i> ' + trans('设备绑定', 'Device lock') + ': ' +
+    '<b>' + escapeHtml(TMS.device.short(lock.deviceCode)) + '</b>' +
+    (lock.deviceLabel ? ' · ' + escapeHtml(lock.deviceLabel) : '') +
+    '<span class="lock-note">· ' + escapeHtml(TMS.util.dt(lock.boundAt) || '—') + '</span>' +
+    reset +
+    '</div>';
+}
+
+function refreshLockLines() {
+  document.querySelectorAll('[data-lock-order]').forEach(node => {
+    const order = ORDER_INDEX[node.getAttribute('data-lock-order')];
+    if (!order) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = lockLineHtml(order);
+    if (tmp.firstElementChild) node.replaceWith(tmp.firstElementChild);
+  });
+}
+
+// 解绑（事件委托，避免详情重绘后按钮失效）
+document.addEventListener('click', async (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('.lockResetBtn') : null;
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!TMS.session.isAdmin()) {
+    alert(trans('权限不足：仅管理员可重置设备绑定。', 'Admin only.'));
+    return;
+  }
+  const oid = btn.getAttribute('data-order');
+  if (!oid) return;
+  if (!confirm(trans('确认解除订单 ' + oid + ' 的设备绑定？\n解除后，任意手机首次打开该链接都会重新绑定。',
+    'Reset device lock for ' + oid + '?\nThe next device that opens the link will bind instead.'))) return;
+  try {
+    await set(ref(db, LOCK_PATH + '/' + oid), null);
+    delete LOCK_MAP[oid];
+    refreshLockLines();
+    alert(trans('已解除设备绑定。', 'Device lock cleared.'));
+    TMS.audit.log('解除设备绑定', oid, '司机端链接重置');
+  } catch (err) {
+    console.error(err);
+    alert(trans('操作失败: ', 'Failed: ') + (err && err.message ? err.message : err));
+  }
+});
+
 /* 油量：预设来自派车单（fuelPreset / fuelTotal），额外来自 OA 审批通过的燃油费用（liters）
    两者都直接读订单树，OA 审批回写后 onValue 会即时刷新 */
 function fuelL(l) {
@@ -400,6 +477,11 @@ function renderOrderRow(order){
   const detail = el('div','detailBox');
   const expanded = getExpanded();
   detail.style.display = expanded.has(order._id)?'block':'none';
+
+  // 设备绑定状态（司机端链接锁定）
+  const detailLock = el('div','');
+  detailLock.innerHTML = lockLineHtml(order);
+  if (detailLock.firstElementChild) detail.appendChild(detailLock.firstElementChild);
 
   // timing list
   const timingTitle = el('div','','<strong>'+trans('时效记录','Timing Records')+'</strong>');

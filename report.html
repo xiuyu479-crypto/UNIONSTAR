@@ -135,7 +135,7 @@
             box-shadow: 0 4px 8px rgba(0,0,0,0.2); display: flex;
             align-items: center; justify-content: center;
         }
-        .slider-handle::after { content: '<i class="bi bi-arrow-right"></i>'; color: var(--success); font-size: 24px; font-weight: bold; }
+        .slider-handle::after { content: '→'; color: var(--success); font-size: 28px; font-weight: 800; line-height: 1; }
 
         /* Buttons: Issue & Expense */
         .btn-block {
@@ -208,6 +208,51 @@
         .loc-bar.denied { background: #fdeeee; color: #a12c2c; border-color: #f6d5d5; }
         .loc-bar .loc-link { margin-left: auto; color: inherit; text-decoration: underline; font-weight: 700; }
         
+        /* 设备绑定状态条 */
+        .device-bar {
+            display: none; align-items: center; gap: 6px;
+            margin: 0 0 12px; padding: 8px 12px; border-radius: 10px;
+            background: #f2f7ff; border: 1px solid #dfeaf9; color: #3b5b81;
+            font-size: 12px; font-weight: 600;
+        }
+        .device-bar.show { display: flex; }
+
+        /* 链接锁定校验层 */
+        .gate {
+            position: fixed; inset: 0; z-index: 1200; display: none;
+            align-items: center; justify-content: center; padding: 22px;
+            background: linear-gradient(160deg, #f5f8ff 0%, #e8f0fe 100%);
+        }
+        .gate.show { display: flex; }
+        .gate-card {
+            width: 100%; max-width: 440px; background: #fff; border-radius: 20px;
+            padding: 28px 22px; box-shadow: 0 18px 50px rgba(16,40,80,.16);
+            text-align: center; border: 1px solid rgba(30,99,216,.08);
+        }
+        .gate-icon {
+            width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 18px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 30px; background: var(--c-primary-soft); color: var(--c-primary);
+        }
+        .gate-card h2 { margin: 0 0 8px; font-size: 20px; }
+        .gate-card p { margin: 0 0 12px; font-size: 14px; line-height: 1.65; color: #5b6b7f; }
+        .gate-meta {
+            display: flex; flex-direction: column; gap: 6px; margin: 14px 0;
+            padding: 12px; border-radius: 12px; background: #f7f9fc;
+            border: 1px solid #e8edf4; font-size: 12px; color: #5b6b7f; text-align: left;
+        }
+        .gate-meta b { color: #22303f; font-weight: 700; word-break: break-all; }
+        .gate-actions { display: flex; gap: 10px; margin-top: 6px; }
+        .gate-actions button {
+            flex: 1; padding: 12px; border-radius: 10px; border: none;
+            font-size: 15px; font-weight: 800; cursor: pointer;
+        }
+        .gate-actions .g-primary { background: var(--primary); color: #fff; }
+        .gate-actions .g-ghost { background: #eef2f7; color: #44546a; }
+        .gate.danger .gate-icon { background: var(--c-danger-soft); color: var(--c-danger); }
+        .gate.warn .gate-icon { background: var(--c-warning-soft); color: var(--c-warning); }
+        .gate.ok .gate-icon { background: #eaf7ee; color: var(--c-success); }
+
         #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
                    background: white; display: flex; flex-direction: column; align-items: center; 
                    justify-content: center; z-index: 999; font-weight: bold; }
@@ -223,9 +268,27 @@
     <div>Fetching Order Details...</div>
 </div>
 
+<!-- 链接设备锁定：
+     首次打开把订单绑定到本机设备码，之后只有同一设备能继续使用。
+     校验通过前不加载任何订单数据，也不启动定位上报。 -->
+<div id="gate" class="gate show">
+    <div class="gate-card">
+        <div class="gate-icon" id="gateIcon"><i class="bi bi-phone"></i></div>
+        <h2 id="gateTitle">正在验证设备…</h2>
+        <p id="gateText">首次打开链接会把订单绑定到当前设备，之后其它手机无法再打开。</p>
+        <div class="gate-meta" id="gateMeta"></div>
+        <div class="gate-actions" id="gateActions"></div>
+    </div>
+</div>
+
 <div id="app" style="display:none;" class="container">
     <div class="header">
         <div class="header-title">DRIVER REPORT SYSTEM</div>
+    </div>
+
+    <div id="deviceBar" class="device-bar">
+        <i class="bi bi-phone"></i>
+        <span id="deviceBarText"></span>
     </div>
 
     <div id="locBar" class="loc-bar">
@@ -388,7 +451,7 @@
 
 <script type="module">
 import { initializeApp } from "./assets/js/supabase-compat.js";
-import { getDatabase, ref, onValue, update, push, serverTimestamp, set, remove, runTransaction } from "./assets/js/supabase-compat.js";
+import { getDatabase, ref, onValue, get, update, push, serverTimestamp, set, remove, runTransaction, claimOrderDevice } from "./assets/js/supabase-compat.js";
 
 const supabaseConfig = window.SUPABASE_CONFIG || {};
 
@@ -423,26 +486,248 @@ const urlParams = new URLSearchParams(window.location.search);
 const orderId = urlParams.get('id');
 let currentOrderData = null;
 let currentStep = 1;
-let currentFlow = []; 
+let currentFlow = [];
 
-if (!orderId) {
-    document.getElementById('loading').innerHTML = "INVALID LINK";
-} else {
-    onValue(ref(db, `tms/orders/${orderId}`), (snapshot) => {
-        const data = snapshot.val();
-        if (!data) {
-            stopLocationShare(); // 订单已归档/删除，停止上报，避免产生孤儿位置节点
-            document.getElementById('loading').innerHTML = "ORDER NOT FOUND";
+/* ============================================================
+   链接锁定：第一次打开时强制读取并绑定设备码
+   - 设备码持久化在 localStorage（一个设备一个码）
+   - 服务端 bind_order_device() 原子占位：先到先得，之后仅同码可进
+   - 校验通过前不读取订单、不启动定位上报
+   ============================================================ */
+const DEVICE_CODE = TMS.device.ensure();
+const DEVICE_LABEL = TMS.device.label();
+const gateEl = document.getElementById('gate');
+let orderUnsub = null;
+let lockStatus = 'checking';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function deviceStorageUsable() {
+    try {
+        const k = '__tms_dev_probe__';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function isLockServiceMissing(err) {
+    const text = [err && err.code, err && err.message, err && err.details, err && err.hint]
+        .filter(Boolean).join(' ');
+    return (err && err.code === 'PGRST202') ||
+        /could not find the function|bind_order_device.*does not exist|schema cache/i.test(text);
+}
+
+function renderGate(kind, icon, title, text, actions, extraMeta) {
+    lockStatus = kind;
+    if (!gateEl) return;
+    gateEl.className = 'gate show' + (kind && kind !== 'checking' ? ' ' + kind : '');
+    document.getElementById('gateIcon').innerHTML = '<i class="bi ' + icon + '"></i>';
+    document.getElementById('gateTitle').textContent = title;
+    document.getElementById('gateText').textContent = text;
+
+    const meta = document.getElementById('gateMeta');
+    meta.innerHTML = '';
+    const rows = [
+        ['订单号', orderId || '—'],
+        ['设备码', TMS.device.short(DEVICE_CODE)],
+        ['设备', DEVICE_LABEL]
+    ].concat(extraMeta || []);
+    rows.forEach(([k, v]) => {
+        const line = document.createElement('div');
+        const label = document.createElement('span');
+        label.textContent = k + '：';
+        const val = document.createElement('b');
+        val.textContent = v === null || v === undefined || v === '' ? '—' : String(v);
+        line.appendChild(label);
+        line.appendChild(val);
+        meta.appendChild(line);
+    });
+
+    const box = document.getElementById('gateActions');
+    box.innerHTML = '';
+    (actions || []).forEach((a) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = a.primary ? 'g-primary' : 'g-ghost';
+        btn.textContent = a.label;
+        if (a.onClick) btn.addEventListener('click', a.onClick);
+        box.appendChild(btn);
+    });
+}
+
+function fatalGate(kind, icon, title, text, extraMeta) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display = 'none';
+    renderGate(kind, icon, title, text, [
+        { label: '重新验证', primary: true, onClick: bootDriverTerminal },
+        { label: '刷新页面', onClick: () => location.reload() }
+    ], extraMeta);
+}
+
+function copyDeviceCode() {
+    const done = () => alert('设备码已复制：' + DEVICE_CODE);
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(DEVICE_CODE).then(done, () => prompt('请手动复制设备码：', DEVICE_CODE));
             return;
         }
-        currentOrderData = data;
-        const type = data.orderType || 'cross_border';
-        currentFlow = FLOWS[type] || FLOWS.cross_border;
-        render(data, type);
+    } catch (e) { /* 继续走 prompt 兜底 */ }
+    prompt('请手动复制设备码（发给调度）：', DEVICE_CODE);
+}
+
+async function claimDeviceWithRetry() {
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            return await claimOrderDevice(orderId, DEVICE_CODE, DEVICE_LABEL);
+        } catch (e) {
+            lastError = e;
+            if (isLockServiceMissing(e)) throw e;
+            if (attempt < 2) await sleep(1200 * (attempt + 1));
+        }
+    }
+    throw lastError;
+}
+
+async function bootDriverTerminal() {
+    if (!orderId) {
         document.getElementById('loading').style.display = 'none';
+        renderGate('danger', 'bi-link-45deg', '链接无效 / INVALID LINK',
+            '链接里缺少订单号（?id=）。请让调度在派车单页面重新生成司机端链接。', []);
+        return;
+    }
+
+    if (!deviceStorageUsable()) {
+        document.getElementById('loading').style.display = 'none';
+        renderGate('danger', 'bi-hdd', '无法保存设备绑定',
+            '浏览器禁用了本地存储（例如无痕模式 / 阻止网站数据）。设备码无法保存会导致本机每次打开都被当成新设备，请允许本网站保存数据后重试。', []);
+        return;
+    }
+
+    renderGate('checking', 'bi-phone', '正在验证设备…',
+        '首次打开链接会把此订单绑定到本机；绑定后只有这台设备能继续操作，防止链接被转发代划。', []);
+
+    let result;
+    try {
+        result = await claimDeviceWithRetry();
+    } catch (e) {
+        console.warn('[driver-lock] claim failed', e);
+        if (isLockServiceMissing(e)) {
+            fatalGate('warn', 'bi-tools', '设备绑定服务未就绪',
+                '数据库缺少 order_device_locks 表或 bind_order_device 函数。请管理员先执行 supabase/migrations/20261204_driver_lock_attendance_geofence.sql，再点“重新验证”。',
+                [['错误信息', String((e && (e.message || e.hint)) || e).slice(0, 160)]]);
+        } else {
+            fatalGate('warn', 'bi-wifi-off', '无法验证设备绑定',
+                '网络连接失败，暂时无法确认这台设备是否有权打开订单。请检查网络后重试（不会跳过校验）。',
+                [['错误信息', String((e && e.message) || e).slice(0, 160)]]);
+        }
+        return;
+    }
+
+    if (result.status === 'locked') {
+        document.getElementById('loading').style.display = 'none';
+        renderGate('danger', 'bi-lock', '链接已绑定其他设备',
+            '为防止他人代划影响时效数据，这个链接只能在首次绑定的那台手机上打开。如需更换手机，请让管理员在「动态监控 → 设备绑定」里重置后再打开。',
+            [
+                { label: '复制设备码', primary: true, onClick: copyDeviceCode },
+                { label: '刷新页面', onClick: () => location.reload() }
+            ],
+            [['绑定时间', TMS.util.dt(result.boundAt)]]);
+        return;
+    }
+
+    if (result.status === 'not_found') {
+        document.getElementById('loading').style.display = 'none';
+        renderGate('warn', 'bi-search', '订单不存在',
+            '订单号在系统里查不到，可能已被归档或链接有误。请联系调度确认。', [],
+            [['提示', '已归档订单请让调度重新派车']]);
+        return;
+    }
+
+    if (result.status !== 'bound' && result.status !== 'ok') {
+        document.getElementById('loading').style.display = 'none';
+        renderGate('warn', 'bi-exclamation-triangle', '设备校验失败',
+            '服务端没有返回有效的绑定结果，请稍后重试。', [],
+            [['返回', result.status + (result.message ? ' · ' + result.message : '')]]);
+        return;
+    }
+
+    await startOrderTerminal(result);
+}
+
+async function startOrderTerminal(claimResult) {
+    // 先确认订单可读（RLS / 网络问题会在这里给出明确提示，而不是白屏）
+    let data = null;
+    try {
+        const snap = await get(ref(db, `tms/orders/${orderId}`));
+        data = snap.val();
+    } catch (e) {
+        fatalGate('warn', 'bi-shield-exclamation', '读取订单失败',
+            '无法读取订单数据：' + String((e && e.message) || e).slice(0, 140) +
+            '。若您是司机，请确认已通过 TMS 登录后再打开本链接。', []);
+        return;
+    }
+
+    if (!data) {
+        fatalGate('warn', 'bi-archive', '订单不存在或已归档',
+            '该订单可能已经完结归档，或链接里的订单号有误。请联系调度确认。', []);
+        return;
+    }
+
+    gateEl.classList.remove('show');
+    document.getElementById('loading').style.display = 'none';
+    const bar = document.getElementById('deviceBar');
+    const txt = document.getElementById('deviceBarText');
+    if (bar && txt) {
+        txt.textContent = '本机设备码 ' + TMS.device.short(DEVICE_CODE) +
+            ' · 已锁定此订单' + (claimResult.status === 'bound' ? '（首次绑定）' : '');
+        bar.classList.add('show');
+    }
+
+    currentOrderData = data;
+    const type = data.orderType || 'cross_border';
+    currentFlow = FLOWS[type] || FLOWS.cross_border;
+    render(data, type);
+    document.getElementById('app').style.display = 'block';
+
+    if (orderUnsub) return;
+    orderUnsub = onValue(ref(db, `tms/orders/${orderId}`), (snapshot) => {
+        const fresh = snapshot.val();
+        if (!fresh) {
+            stopLocationShare(); // 订单已归档/删除，停止上报，避免产生孤儿位置节点
+            if (orderUnsub) {
+                try { orderUnsub(); } catch (e) { /* ignore */ }
+                orderUnsub = null;
+            }
+            fatalGate('warn', 'bi-archive', '订单已完结',
+                '该订单已经归档，司机端任务已完成。', []);
+            return;
+        }
+        currentOrderData = fresh;
+        const t = fresh.orderType || 'cross_border';
+        currentFlow = FLOWS[t] || FLOWS.cross_border;
+        render(fresh, t);
         document.getElementById('app').style.display = 'block';
     });
 }
+
+/* 调试钩子：?__debug=1 可查看本机设备码与锁定状态 */
+try {
+    if (/[?&]__debug=1/.test(location.search) || sessionStorage.getItem('tms_debug') === '1') {
+        window.__driverLock = {
+            orderId: orderId,
+            deviceCode: DEVICE_CODE,
+            deviceLabel: DEVICE_LABEL,
+            status: () => lockStatus,
+            claim: () => claimOrderDevice(orderId, DEVICE_CODE, DEVICE_LABEL)
+        };
+    }
+} catch (e) { /* ignore */ }
+
+bootDriverTerminal();
 
 function render(data, type) {
     document.getElementById('dispOrderId').innerText = orderId;

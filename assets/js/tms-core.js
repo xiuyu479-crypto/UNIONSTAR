@@ -637,6 +637,160 @@
     };
 
     /* ------------------------------------------------------------------
+       4.5 设备码 / 考勤地理围栏
+       ------------------------------------------------------------------
+       设备码（TMS.device）：
+         司机端链接锁定用。首次打开链接时生成并持久化在 localStorage，
+         "一个设备一个码"；服务端把订单与首次打开的设备码绑定，之后只有
+         同一设备码能打开。清浏览器数据会生成新码，需要管理员在
+         「动态监控 → 设备绑定」里重置。
+
+       地理围栏（TMS.geofence）：
+         考勤打卡不再写死坐标，改由管理员配置多个定位点（每个点独立
+         半径，单位米）。员工打卡时按"任一启用定位点半径内"判定。
+    */
+    var DEVICE_KEY = 'tms_device_code_v1';
+
+    var device = TMS.device = {
+        KEY: DEVICE_KEY,
+
+        // 32 位十六进制随机码；crypto 不可用时退回时间戳 + Math.random
+        makeCode: function () {
+            var hex = '';
+            var c = global.crypto || global.msCrypto;
+            if (c && typeof c.getRandomValues === 'function') {
+                var buf = new Uint8Array(16);
+                c.getRandomValues(buf);
+                for (var i = 0; i < buf.length; i++) hex += ('0' + buf[i].toString(16)).slice(-2);
+            } else {
+                for (var j = 0; j < 4; j++) {
+                    hex += ('00000000' + Math.floor(Math.random() * 0xffffffff).toString(16)).slice(-8);
+                }
+            }
+            return 'DV-' + hex.toUpperCase();
+        },
+
+        // 读取或生成并持久化；storage 可注入（单测用）
+        ensure: function (storage) {
+            var st = storage;
+            if (st === undefined) {
+                try { st = global.localStorage; } catch (e) { st = null; }
+            }
+            if (!st) return this.makeCode();
+            var code = '';
+            try { code = String(st.getItem(DEVICE_KEY) || '').trim(); } catch (e) { code = ''; }
+            if (!/^[A-Za-z0-9-]{8,128}$/.test(code)) {
+                code = this.makeCode();
+                try { st.setItem(DEVICE_KEY, code); } catch (e) { /* 隐私模式：仅本次会话有效 */ }
+            }
+            return code;
+        },
+
+        // 展示用短码，便于管理员比对又不方便被人抄走完整码
+        short: function (code) {
+            var s = String(code || '');
+            if (!s) return '—';
+            return s.length <= 14 ? s : s.slice(0, 12) + '…';
+        },
+
+        // 设备描述（给管理员看是哪台手机）：机型 / 系统 / 浏览器
+        label: function (ua) {
+            var s = String(ua === undefined ? ((global.navigator && global.navigator.userAgent) || '') : ua);
+            var os = /Android/i.test(s) ? 'Android'
+                : /iPhone|iPad|iPod/i.test(s) ? 'iOS'
+                    : /Windows/i.test(s) ? 'Windows'
+                        : /Mac OS X|Macintosh/i.test(s) ? 'macOS'
+                            : /Linux/i.test(s) ? 'Linux' : 'Unknown OS';
+            var browser = /Edg\//i.test(s) ? 'Edge'
+                : /OPR\/|Opera/i.test(s) ? 'Opera'
+                    : /Firefox\//i.test(s) ? 'Firefox'
+                        : /Chrome\//i.test(s) ? 'Chrome'
+                            : /Safari\//i.test(s) ? 'Safari' : 'Browser';
+            var m = /Android[^;]*;\s*([^;)]+)/i.exec(s) || /\((iPhone|iPad)[^)]*\)/i.exec(s);
+            var model = m ? String(m[1]).replace(/\s+Build.*$/i, '').trim() : '';
+            return (model ? model + ' · ' : '') + os + ' · ' + browser;
+        }
+    };
+
+    var geofence = TMS.geofence = {
+        // 兼容 {id:{...}} / [{...}] 两种来源，过滤无效与停用点
+        list: function (raw, onlyActive) {
+            var arr;
+            if (!raw) arr = [];
+            else if (Array.isArray(raw)) arr = raw.slice();
+            else arr = Object.keys(raw).map(function (k) {
+                var x = raw[k];
+                if (!x || typeof x !== 'object') return null;
+                if (!x.id) x = Object.assign({}, x, { id: k });
+                return x;
+            });
+
+            return arr.filter(function (p) {
+                if (!p || p.lat === undefined || p.lng === undefined) return false;
+                var lat = Number(p.lat), lng = Number(p.lng);
+                if (!isFinite(lat) || !isFinite(lng)) return false;
+                if (lat === 0 && lng === 0) return false;
+                return onlyActive === false || p.active !== false;
+            }).map(function (p) {
+                var r = Number(p.radius || p.radiusM || p.radius_m || 200);
+                return {
+                    id: String(p.id || ''),
+                    name: String(p.name || 'Attendance Point'),
+                    lat: Number(p.lat),
+                    lng: Number(p.lng),
+                    radius: isFinite(r) && r > 0 ? Math.max(10, r) : 200,
+                    active: p.active !== false
+                };
+            });
+        },
+
+        distance: function (lat1, lng1, lat2, lng2) {
+            return TMS.geo.distance({ lat: Number(lat1), lng: Number(lng1) }, { lat: Number(lat2), lng: Number(lng2) });
+        },
+
+        /* 判定当前坐标是否可打卡：
+           { configured, inside, location, distance, allowed, count }
+           configured=false 表示管理员还没设置任何启用定位点。 */
+        evaluate: function (raw, lat, lng) {
+            var list = this.list(raw, true);
+            if (!isFinite(Number(lat)) || !isFinite(Number(lng))) {
+                return { configured: list.length > 0, inside: false, location: null, distance: null, allowed: null, checked: false, count: list.length };
+            }
+            if (!list.length) {
+                return { configured: false, inside: false, location: null, distance: null, allowed: null, checked: true, count: 0 };
+            }
+
+            var best = null;
+            list.forEach(function (p) {
+                p._d = TMS.geofence.distance(lat, lng, p.lat, p.lng);
+                if (!best || p._d < best._d) best = p;
+            });
+
+            var nearestInside = null;
+            list.forEach(function (p) {
+                if (p._d <= p.radius && (!nearestInside || p._d < nearestInside._d)) nearestInside = p;
+            });
+
+            var hit = nearestInside || best;
+            return {
+                configured: true,
+                inside: !!nearestInside,
+                location: hit,
+                distance: hit._d,
+                allowed: hit.radius,
+                checked: true,
+                count: list.length
+            };
+        },
+
+        fmtDistance: function (m) {
+            var n = Number(m);
+            if (!isFinite(n)) return '—';
+            return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + ' km' : Math.round(n) + ' m';
+        }
+    };
+
+    /* ------------------------------------------------------------------
        5. 审计日志
        ------------------------------------------------------------------
        数据：tms/audit_logs/{pushKey} = { at, by, role, action, target, detail, before, after }

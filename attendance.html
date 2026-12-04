@@ -94,6 +94,18 @@
         @media (min-width: 760px) {
             .def-grid .days-cell { grid-column: span 2; }
         }
+        /* 考勤定位点编辑 */
+        .loc-editor { border: 1px dashed var(--c-primary-soft-border); background: var(--c-surface-2); border-radius: 12px; padding: 14px; margin-top: 12px; }
+        .loc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; margin-bottom: 12px; }
+        .loc-grid > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .loc-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .loc-map-wrap { margin-top: 12px; }
+        #locMap { height: 320px; border-radius: 12px; border: 1px solid var(--c-border); overflow: hidden; background: #e9eef5; }
+        .loc-tip { font-size: 12px; color: var(--c-text-muted); margin-top: 6px; line-height: 1.65; }
+        .loc-status { font-size: 12px; color: var(--c-text-muted); margin-left: 2px; }
+        .loc-status.err { color: var(--c-danger); }
+        .loc-status.ok { color: var(--c-success); }
+        .leaflet-container { font: inherit; }
         .sched-table td { padding: 8px 10px; }
         .sched-table input[type="time"] { width: 104px; }
         .sched-table input[type="number"] { width: 62px; }
@@ -352,6 +364,45 @@
         <div class="admin-sec">
             <div class="sec-head">
                 <div>
+                    <b>考勤定位点 / 打卡范围</b>
+                    <div class="ui-muted">可设置多个办公点 / 厂区；员工处于任一启用点的半径内才能打卡。未设置时无法打卡。</div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <span class="tag tag-neutral" id="locCount">共 0 个</span>
+                    <button class="btn btn-sm" onclick="openLocationEditor('')"><i class="bi bi-plus-lg"></i> 新增定位点</button>
+                </div>
+            </div>
+            <div class="table-w" style="margin-bottom:6px;">
+                <table>
+                    <thead><tr><th>名称</th><th>坐标</th><th>允许半径</th><th>状态</th><th>更新时间</th><th>操作</th></tr></thead>
+                    <tbody id="locBody"></tbody>
+                </table>
+            </div>
+            <div id="locEditor" class="loc-editor" style="display:none;">
+                <div class="loc-grid">
+                    <div><label>名称 / Name</label><input type="text" id="locName" class="input" placeholder="例如 Lusaka Office" maxlength="60"></div>
+                    <div><label>允许半径 (米) / Radius</label><input type="number" id="locRadius" class="input" min="10" max="20000" step="10" value="200"></div>
+                    <div><label>纬度 / Latitude</label><input type="number" id="locLat" class="input" step="0.000001" placeholder="-15.283139"></div>
+                    <div><label>经度 / Longitude</label><input type="number" id="locLng" class="input" step="0.000001" placeholder="28.272167"></div>
+                </div>
+                <div class="loc-actions">
+                    <button class="btn btn-outline btn-sm" id="btnReadCoord" onclick="readLocationFromDevice()"><i class="bi bi-crosshair"></i> 读取当前坐标</button>
+                    <button class="btn btn-outline btn-sm" id="btnOpenMap" onclick="openLocationMap()"><i class="bi bi-map"></i> 打开地图选点</button>
+                    <button class="btn btn-sm" id="btnSaveLocation" onclick="saveLocationEditor()"><i class="bi bi-save"></i> 保存并应用</button>
+                    <button class="btn btn-outline btn-sm" onclick="cancelLocationEditor()">取消</button>
+                    <span class="loc-status" id="locEditorStatus"></span>
+                </div>
+                <div class="loc-map-wrap" id="locMapWrap" style="display:none;">
+                    <div id="locMap"></div>
+                    <div class="loc-tip">在 OpenStreetMap 地图上点击即可放置定位点；蓝色圆圈为允许打卡范围（半径可调）。地图不可用时可直接填写经纬度，或点“读取当前坐标”。</div>
+                </div>
+                <div class="loc-tip" id="locMapHint" style="display:none;"></div>
+            </div>
+        </div>
+
+        <div class="admin-sec">
+            <div class="sec-head">
+                <div>
                     <b>员工考勤时间</b>
                     <div class="ui-muted">为每位员工单独设置上下班时间与工作日；员工打卡时按自己的规则判定</div>
                 </div>
@@ -410,8 +461,11 @@
     /* ==================================================================
        基础常量 / 状态
        ================================================================== */
-    const TARGET_LOC = { lat: -15.283139, lng: 28.272167 };
-    const RADIUS = 0.5;                       // 公里
+    /* 打卡范围不再写死坐标：管理员在「管理 → 考勤定位点」维护，
+       数据存 tms/attendance/locations（可多个点，每点独立半径）。 */
+    const LOCATION_PATH = 'tms/attendance/locations';
+    const DEFAULT_RADIUS = 200;               // 米
+    const MAP_FALLBACK_CENTER = [-15.4167, 28.2833]; // 仅地图初始视野，不作为打卡点
     const SECURE_KEY = 'secure';
     const ROLE = (window.TMS && TMS.session && TMS.session.role) ? TMS.session.role() : 'driver';
     const IS_ADMIN = ROLE === 'admin';
@@ -425,6 +479,8 @@
         users: {},        // deviceId -> { name, eid, dept, boundAt }
         schedules: {},    // eidKey  -> schedule
         settings: { default: Object.assign({}, DEFAULT_SCHEDULE) },
+        locations: {},    // id -> { id, name, lat, lng, radius, active, updatedAt }
+        locationsAt: 0,
         logs: {},         // date -> eid -> record
         logsAt: 0,
         staticAt: 0
@@ -432,7 +488,14 @@
 
     let deviceFingerprint = null;
     let currentUser = null;
-    let canPunch = false;
+    let punchGeo = { configured: false, inside: false, location: null, distance: null, allowed: null, checked: false, count: 0 };
+    let lastGeoFix = null;
+    let locationsSubscribed = false;
+    let editingLocationId = '';
+    let locMap = null;
+    let locMarker = null;
+    let locCircle = null;
+    let leafletPromise = null;
     let lastHistoryRows = [];
     let lastReport = null;
     let myTodayRec = null;
@@ -749,7 +812,55 @@
         const cfg = st.val() || {};
         state.settings.default = normalizeSchedule(cfg.default || DEFAULT_SCHEDULE);
         state.staticAt = Date.now();
+        await loadLocations(force);
         fillDeptSelects();
+    }
+
+    /* 考勤定位点：读不到（例如迁移未执行）时保留上次缓存，不阻断打卡页面 */
+    async function loadLocations(force) {
+        const now = Date.now();
+        if (!force && state.locationsAt && (now - state.locationsAt) < 30000) return state.locations;
+        try {
+            const snap = await get(ref(db, LOCATION_PATH));
+            state.locations = snap.val() || {};
+            state.locationsError = false;
+        } catch (e) {
+            console.warn('[attendance] 读取考勤定位点失败', e);
+            state.locationsError = true;
+            if (!state.locationsAt) state.locations = {};
+        }
+        state.locationsAt = Date.now();
+        return state.locations;
+    }
+
+    function subscribeLocations() {
+        if (locationsSubscribed) return;
+        locationsSubscribed = true;
+        onValue(ref(db, LOCATION_PATH), snap => {
+            state.locations = snap.val() || {};
+            state.locationsError = false;
+            state.locationsAt = Date.now();
+            if (IS_MANAGER) renderLocations();
+            applyFenceToLastFix();
+        }, err => console.warn('[attendance] 考勤定位点监听失败', err));
+    }
+
+    function activeLocations() {
+        return TMS.geofence.list(state.locations, true);
+    }
+
+    function evaluatePunchLocation(lat, lng) {
+        return TMS.geofence.evaluate(state.locations, lat, lng);
+    }
+
+    function applyFenceToLastFix() {
+        if (!lastGeoFix) {
+            if (!activeLocations().length) {
+                setLocStatus('管理员尚未设置考勤定位点，暂不能打卡 / No attendance location configured', false, true);
+            }
+            return;
+        }
+        updateFenceStatus(lastGeoFix.lat, lastGeoFix.lng);
     }
 
     async function loadLogs(force) {
@@ -843,6 +954,8 @@
     }
 
     async function initSystem() {
+        subscribeLocations();
+        await loadLocations(true);
         startLocationWatch();
         if (IS_MANAGER) {
             try { await loadStatic(true); } catch (e) { console.warn('[attendance] 静态数据读取失败', e); }
@@ -916,35 +1029,89 @@
             return;
         }
         navigator.geolocation.watchPosition(pos => {
-            const dist = getDistance(pos.coords.latitude, pos.coords.longitude, TARGET_LOC.lat, TARGET_LOC.lng);
-            canPunch = dist <= RADIUS;
-            setLocStatus(canPunch ? '已进入考勤范围' : '不在考勤范围 (' + (dist * 1000).toFixed(0) + 'm)', canPunch);
+            const lat = Number(pos.coords.latitude);
+            const lng = Number(pos.coords.longitude);
+            if (!isFinite(lat) || !isFinite(lng)) return;
+            lastGeoFix = { lat: lat, lng: lng, acc: Math.round(Number(pos.coords.accuracy) || 0), at: Date.now() };
+            updateFenceStatus(lat, lng);
         }, () => {
-            setLocStatus('定位不可用，请允许浏览器定位权限', false);
+            setLocStatus('定位不可用，请允许浏览器定位权限 / Location unavailable', false);
         }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
     }
 
-    function setLocStatus(text, ok) {
+    /* 按最新坐标 + 最新定位点判定是否可打卡 */
+    function updateFenceStatus(lat, lng) {
+        punchGeo = evaluatePunchLocation(lat, lng);
+
+        if (!punchGeo.configured) {
+            setLocStatus('管理员尚未设置考勤定位点，暂不能打卡 / No attendance location configured', false, true);
+            return;
+        }
+        if (punchGeo.inside) {
+            setLocStatus('已进入考勤范围 · ' + punchGeo.location.name +
+                '（' + Math.round(punchGeo.distance) + ' m / 允许 ' + punchGeo.allowed + ' m）', true);
+        } else {
+            setLocStatus('不在考勤范围：最近 ' + punchGeo.location.name + ' ' +
+                TMS.geofence.fmtDistance(punchGeo.distance) + '（允许 ' + punchGeo.allowed + ' m）', false);
+        }
+    }
+
+    function setLocStatus(text, ok, warn) {
         const el = document.getElementById('locStatus');
         if (!el) return;
-        el.innerHTML = ok
-            ? '<span style="color:var(--c-success)"><i class="bi bi-check-circle"></i> ' + esc(text) + '</span>'
-            : '<span style="color:var(--c-danger)"><i class="bi bi-slash-circle"></i> ' + esc(text) + '</span>';
+        const color = ok ? 'var(--c-success)' : (warn ? 'var(--c-warning)' : 'var(--c-danger)');
+        const icon = ok ? 'check-circle' : (warn ? 'exclamation-triangle' : 'slash-circle');
+        el.innerHTML = '<span style="color:' + color + '"><i class="bi bi-' + icon + '"></i> ' + esc(text) + '</span>';
         el.dataset.ok = ok ? '1' : '0';
     }
 
-    function getDistance(lat1, lon1, lat2, lon2) {
-        const R = 6371;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    /* 打卡前现取一次定位：避免"进入范围后离开"仍能打卡，或定位点刚被修改 */
+    function getFreshFix(timeoutMs) {
+        const wait = Math.max(2000, Number(timeoutMs) || 7000);
+        return new Promise(resolve => {
+            if (!navigator.geolocation) { resolve(null); return; }
+            let done = false;
+            const finish = v => { if (!done) { done = true; resolve(v); } };
+            const timer = setTimeout(() => finish(null), wait + 800);
+            navigator.geolocation.getCurrentPosition(pos => {
+                clearTimeout(timer);
+                const lat = Number(pos.coords.latitude);
+                const lng = Number(pos.coords.longitude);
+                if (!isFinite(lat) || !isFinite(lng)) { finish(null); return; }
+                const fix = { lat: lat, lng: lng, acc: Math.round(Number(pos.coords.accuracy) || 0), at: Date.now() };
+                lastGeoFix = fix;
+                finish(fix);
+            }, () => { clearTimeout(timer); finish(null); },
+                { enableHighAccuracy: true, timeout: wait, maximumAge: 15000 });
+        });
     }
 
     window.doPunch = async (type) => {
         if (!currentUser) return alert('请先绑定员工信息');
         if (!currentUser.eid) return alert('员工信息缺少工号，请重新绑定');
-        if (!canPunch) return alert('不在考勤范围内，无法打卡！');
+
+        // 打卡前重新取一次定位与定位点，避免缓存判定失真
+        const btnLabel = type === 'IN' ? '上班' : '下班';
+        setLocStatus('正在校验定位… / Checking location...', true, true);
+        try { await loadLocations(true); } catch (e) { /* 保留缓存 */ }
+
+        const fix = await getFreshFix(8000);
+        if (!fix) {
+            setLocStatus('无法获取当前位置，无法打卡 / Cannot get current location', false);
+            return alert('无法获取当前位置，请检查定位权限与网络后重试。\nCannot get your location, please allow location and retry.');
+        }
+
+        const gate = evaluatePunchLocation(fix.lat, fix.lng);
+        updateFenceStatus(fix.lat, fix.lng);
+        if (!gate.configured) {
+            return alert('管理员尚未设置考勤定位点，暂不能打卡。\nNo attendance location configured.');
+        }
+        if (!gate.inside) {
+            return alert('不在考勤范围内，无法打卡。\n最近定位点：' + gate.location.name + ' ' +
+                TMS.geofence.fmtDistance(gate.distance) + '（允许 ' + gate.allowed + ' m）\n' +
+                'Out of range: ' + TMS.geofence.fmtDistance(gate.distance) + ' from ' + gate.location.name);
+        }
+
         const today = todayStr();
         const nowTime = new Date().toLocaleTimeString('en-GB');
         const path = 'tms/attendance/logs/' + today + '/' + currentUser.eid;
@@ -962,11 +1129,12 @@
             myTodayRec = data;
             renderMyPunch();
             const ev = evaluate(today, data, effectiveSchedule(currentUser.eid), today);
-            let msg = '打卡成功：' + nowTime;
+            let msg = btnLabel + '打卡成功：' + nowTime;
             if (type === 'IN' && ev.lateMin > 0) msg += '（迟到 ' + ev.lateMin + ' 分钟）';
             if (type === 'OUT' && ev.earlyMin > 0) msg += '（早退 ' + ev.earlyMin + ' 分钟）';
             toast(msg, (ev.lateMin || ev.earlyMin) ? 'err' : '');
-            auditLog('考勤打卡', today + '/' + currentUser.eid, type + ' ' + nowTime);
+            auditLog('考勤打卡', today + '/' + currentUser.eid,
+                type + ' ' + nowTime + ' @' + gate.location.name + ' ' + Math.round(gate.distance) + 'm');
         } catch (e) {
             console.error(e);
             alert('打卡失败：' + e.message);
@@ -1590,6 +1758,7 @@
 
     function renderAdmin() {
         renderDefaultForm();
+        renderLocations();
         renderSchedules();
         renderDevices();
     }
@@ -1654,6 +1823,290 @@
             '<td class="nowrap"><button class="btn btn-outline btn-sm" onclick="unbindDevice(this)">解绑</button></td>' +
             '</tr>').join('') || emptyRow(5, '暂无绑定设备');
     }
+
+    /* ==================================================================
+       管理员：考勤定位点（OpenStreetMap + Leaflet）
+       ================================================================== */
+    function renderLocations() {
+        const list = TMS.geofence.list(state.locations, false)
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN'));
+        const count = document.getElementById('locCount');
+        if (count) count.textContent = '共 ' + list.length + ' 个';
+        const tbody = document.getElementById('locBody');
+        if (!tbody) return;
+
+        if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty">尚未设置定位点。点右上角“新增定位点”开始配置；未配置时员工无法打卡。</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = list.map(p => {
+            const raw = state.locations[p.id] || {};
+            const updated = raw.updatedAt ? TMS.util.dt(raw.updatedAt) : '—';
+            const osm = 'https://www.openstreetmap.org/?mlat=' + p.lat + '&mlon=' + p.lng + '#map=18/' + p.lat + '/' + p.lng;
+            return '<tr data-loc="' + esc(p.id) + '">' +
+                '<td><b>' + esc(p.name) + '</b><div class="sub">' +
+                (p.active ? '允许打卡' : '已停用，不参与范围判定') + '</div></td>' +
+                '<td class="nowrap">' + p.lat.toFixed(6) + ', ' + p.lng.toFixed(6) +
+                '<div class="sub"><a href="' + esc(osm) + '" target="_blank" rel="noopener">OpenStreetMap</a></div></td>' +
+                '<td class="nowrap">' + p.radius + ' m</td>' +
+                '<td>' + (p.active ? '<span class="tag bg-green">启用</span>' : '<span class="tag tag-neutral">停用</span>') + '</td>' +
+                '<td class="nowrap">' + esc(updated) + '</td>' +
+                '<td class="nowrap">' +
+                '<button class="btn btn-sm" onclick="openLocationEditor(\'' + esc(p.id) + '\')">编辑</button> ' +
+                '<button class="btn btn-outline btn-sm" onclick="toggleLocation(\'' + esc(p.id) + '\')">' + (p.active ? '停用' : '启用') + '</button> ' +
+                '<button class="btn btn-outline btn-sm" onclick="deleteLocation(\'' + esc(p.id) + '\')">删除</button>' +
+                '</td></tr>';
+        }).join('');
+    }
+
+    function setEditorStatus(text, isErr, isOk) {
+        const el = document.getElementById('locEditorStatus');
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'loc-status' + (isErr ? ' err' : (isOk ? ' ok' : ''));
+    }
+
+    window.openLocationEditor = function (id) {
+        if (!IS_ADMIN) { toast('仅管理员可设置定位点', 'err'); return; }
+        editingLocationId = String(id || '');
+        const raw = editingLocationId ? (state.locations[editingLocationId] || {}) : {};
+        document.getElementById('locName').value = raw.name || '';
+        document.getElementById('locRadius').value = raw.radius || DEFAULT_RADIUS;
+        document.getElementById('locLat').value = raw.lat !== undefined ? raw.lat : '';
+        document.getElementById('locLng').value = raw.lng !== undefined ? raw.lng : '';
+        document.getElementById('locMapHint').style.display = 'none';
+        document.getElementById('locEditor').style.display = 'block';
+        setEditorStatus(editingLocationId ? '编辑已有定位点' : '新增定位点：可读取当前坐标或打开地图选点', false, true);
+        if (locMap) syncLocMap(true);
+        document.getElementById('locEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    window.cancelLocationEditor = function () {
+        editingLocationId = '';
+        document.getElementById('locEditor').style.display = 'none';
+        document.getElementById('locMapWrap').style.display = 'none';
+        setEditorStatus('');
+    };
+
+    window.readLocationFromDevice = async function () {
+        if (!IS_ADMIN) return;
+        const btn = document.getElementById('btnReadCoord');
+        if (btn) btn.disabled = true;
+        setEditorStatus('正在读取当前坐标… / Reading current position...');
+        const fix = await getFreshFix(12000);
+        if (btn) btn.disabled = false;
+        if (!fix) {
+            setEditorStatus('读取失败：请允许浏览器定位，并在 HTTPS 下打开 / Cannot read location', true);
+            return;
+        }
+        setEditorCoords(fix.lat, fix.lng, true);
+        setEditorStatus('已读取：' + fix.lat.toFixed(6) + ', ' + fix.lng.toFixed(6) + '（点“保存并应用”生效）', false, true);
+        openLocationMap();
+    };
+
+    function ensureLeaflet() {
+        if (window.L) return Promise.resolve(true);
+        if (leafletPromise) return leafletPromise;
+        leafletPromise = new Promise(resolve => {
+            let settled = false;
+            const done = ok => {
+                if (settled) return;
+                settled = true;
+                resolve(!!ok && !!window.L);
+            };
+            const css = document.createElement('link');
+            css.rel = 'stylesheet';
+            css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(css);
+            const js = document.createElement('script');
+            js.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+            js.async = true;
+            js.onload = () => done(true);
+            js.onerror = () => done(false);
+            document.head.appendChild(js);
+            setTimeout(() => done(!!window.L), 6000);
+        });
+        return leafletPromise;
+    }
+
+    function setEditorCoords(lat, lng, recenter) {
+        const latEl = document.getElementById('locLat');
+        const lngEl = document.getElementById('locLng');
+        if (latEl) latEl.value = Number(lat).toFixed(6);
+        if (lngEl) lngEl.value = Number(lng).toFixed(6);
+        if (locMap) syncLocMap(recenter !== false);
+    }
+
+    function syncLocMap(recenter) {
+        if (!locMap || !window.L) return;
+        const lat = parseFloat(document.getElementById('locLat').value);
+        const lng = parseFloat(document.getElementById('locLng').value);
+        const radius = Math.max(10, Math.min(20000, Number(document.getElementById('locRadius').value) || DEFAULT_RADIUS));
+        if (!isFinite(lat) || !isFinite(lng)) return;
+        const ll = [lat, lng];
+        if (!locMarker) {
+            locMarker = L.circleMarker(ll, { radius: 8, color: '#1e63d8', weight: 3, fillColor: '#1e63d8', fillOpacity: 0.85 }).addTo(locMap);
+        } else {
+            locMarker.setLatLng(ll);
+        }
+        if (!locCircle) {
+            locCircle = L.circle(ll, { radius: radius, color: '#1e63d8', weight: 2, fillColor: '#1e63d8', fillOpacity: 0.12 }).addTo(locMap);
+        } else {
+            locCircle.setLatLng(ll);
+            locCircle.setRadius(radius);
+        }
+        if (recenter) locMap.setView(ll, locMap.getZoom() || 16);
+    }
+
+    window.openLocationMap = async function () {
+        const wrap = document.getElementById('locMapWrap');
+        const hint = document.getElementById('locMapHint');
+        setEditorStatus('地图加载中… / Loading map...');
+        const ok = await ensureLeaflet();
+        if (!ok) {
+            if (wrap) wrap.style.display = 'none';
+            if (hint) {
+                hint.style.display = 'block';
+                hint.textContent = '地图组件加载失败（可能是网络受限）。可直接填写经纬度，或点“读取当前坐标”后保存，功能不受影响。';
+            }
+            setEditorStatus('地图不可用，可直接填写经纬度', true);
+            return;
+        }
+        if (hint) hint.style.display = 'none';
+        if (wrap) wrap.style.display = 'block';
+
+        const lat = parseFloat(document.getElementById('locLat').value);
+        const lng = parseFloat(document.getElementById('locLng').value);
+        const hasPoint = isFinite(lat) && isFinite(lng);
+        let center = null;
+        if (hasPoint) center = [lat, lng];
+        else if (lastGeoFix) center = [lastGeoFix.lat, lastGeoFix.lng];
+        else {
+            const first = TMS.geofence.list(state.locations, false)[0];
+            center = first ? [first.lat, first.lng] : MAP_FALLBACK_CENTER.slice();
+        }
+
+        try {
+            if (!locMap) {
+                locMap = L.map('locMap', { zoomControl: true, attributionControl: true }).setView(center, 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+                }).addTo(locMap);
+                locMap.on('click', e => {
+                    setEditorCoords(e.latlng.lat, e.latlng.lng, false);
+                    setEditorStatus('已在地图上选点，点“保存并应用”生效', false, true);
+                });
+            } else {
+                locMap.invalidateSize();
+                locMap.setView(center, locMap.getZoom() || 15);
+            }
+            syncLocMap(hasPoint);
+            setEditorStatus('点击地图放置定位点，圆圈即允许范围', false, true);
+        } catch (e) {
+            console.error('[attendance] 地图初始化失败', e);
+            if (hint) {
+                hint.style.display = 'block';
+                hint.textContent = '地图初始化失败，可直接填写经纬度后保存。';
+            }
+            setEditorStatus('地图初始化失败', true);
+        }
+    };
+
+    function isMissingTableError(e) {
+        const text = String((e && (e.message || e.details || e.hint)) || e || '').toLowerCase();
+        return (e && (e.code === 'PGRST205' || e.code === '42P01')) ||
+            /could not find the table|relation .* does not exist|schema cache/.test(text);
+    }
+
+    window.saveLocationEditor = async function () {
+        if (!IS_ADMIN) { toast('仅管理员可设置定位点', 'err'); return; }
+        const name = (document.getElementById('locName').value || '').trim();
+        const lat = Number(document.getElementById('locLat').value);
+        const lng = Number(document.getElementById('locLng').value);
+        const radius = Math.round(Number(document.getElementById('locRadius').value) || DEFAULT_RADIUS);
+
+        if (!name) return setEditorStatus('请填写定位点名称', true);
+        if (!isFinite(lat) || lat < -90 || lat > 90) return setEditorStatus('纬度无效（-90 ~ 90）', true);
+        if (!isFinite(lng) || lng < -180 || lng > 180) return setEditorStatus('经度无效（-180 ~ 180）', true);
+        if (lat === 0 && lng === 0) return setEditorStatus('经纬度不能是 0,0（请读取坐标或在地图上选点）', true);
+        if (!isFinite(radius) || radius < 10 || radius > 20000) return setEditorStatus('允许半径需在 10 ~ 20000 米之间', true);
+
+        const id = editingLocationId || ('LOC-' + Date.now().toString(36).toUpperCase());
+        const existing = state.locations[id] || {};
+        const payload = {
+            id: id,
+            name: name,
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            radius: radius,
+            active: existing.active !== false,
+            updatedAt: Date.now(),
+            by: actor()
+        };
+
+        const btn = document.getElementById('btnSaveLocation');
+        if (btn) btn.disabled = true;
+        setEditorStatus('保存中…');
+        try {
+            await set(ref(db, LOCATION_PATH + '/' + id), payload);
+            state.locations[id] = Object.assign({}, existing, payload);
+            state.locationsAt = Date.now();
+            renderLocations();
+            cancelLocationEditor();
+            toast('定位点已保存并应用');
+            auditLog('考勤设置', '考勤定位点/' + name, JSON.stringify({ lat: payload.lat, lng: payload.lng, radius: radius }));
+            applyFenceToLastFix();
+        } catch (e) {
+            console.error(e);
+            const hint = isMissingTableError(e)
+                ? '（数据库缺少 attendance_locations 表，请先执行 20261204 迁移）'
+                : '';
+            setEditorStatus('保存失败：' + (e.message || e) + hint, true);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+
+    window.toggleLocation = async function (id) {
+        if (!IS_ADMIN) return;
+        const raw = state.locations[id];
+        if (!raw) return;
+        const next = raw.active === false;
+        try {
+            await set(ref(db, LOCATION_PATH + '/' + id), Object.assign({}, raw, {
+                active: next, updatedAt: Date.now(), by: actor()
+            }));
+            state.locations[id] = Object.assign({}, raw, { active: next, updatedAt: Date.now() });
+            renderLocations();
+            toast(next ? '已启用该定位点' : '已停用该定位点');
+            auditLog('考勤设置', '考勤定位点/' + (raw.name || id), next ? '启用' : '停用');
+            applyFenceToLastFix();
+        } catch (e) {
+            console.error(e);
+            toast('操作失败：' + e.message, 'err');
+        }
+    };
+
+    window.deleteLocation = async function (id) {
+        if (!IS_ADMIN) return;
+        const raw = state.locations[id] || {};
+        if (!confirm('删除定位点「' + (raw.name || id) + '」？删除后该点的打卡范围立即失效。')) return;
+        try {
+            await set(ref(db, LOCATION_PATH + '/' + id), null);
+            delete state.locations[id];
+            renderLocations();
+            if (editingLocationId === id) cancelLocationEditor();
+            toast('定位点已删除');
+            auditLog('考勤设置', '考勤定位点/' + (raw.name || id), '删除');
+            applyFenceToLastFix();
+        } catch (e) {
+            console.error(e);
+            toast('删除失败：' + e.message, 'err');
+        }
+    };
+
 
     window.saveSchedule = async function (btn) {
         if (!IS_ADMIN) return toast('仅管理员可修改考勤规则', 'err');
@@ -1779,6 +2232,13 @@
         }
     });
 
+    /* 手动改经纬度 / 半径时同步地图上的点与范围圈 */
+    ['locLat', 'locLng', 'locRadius'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => { if (locMap) syncLocMap(false); });
+    });
+
     /* 调试 / 自动化测试钩子（仅 ?__debug=1 或 tms_debug=1 时暴露） */
     (function exposeDebug() {
         let on = false;
@@ -1793,7 +2253,13 @@
             normalizeSchedule: normalizeSchedule,
             effectiveSchedule: effectiveSchedule,
             schedKeyOf: schedKeyOf,
-            daysLabel: daysLabel
+            daysLabel: daysLabel,
+            locations: () => state.locations,
+            fence: evaluatePunchLocation,
+            punchGeo: () => punchGeo,
+            lastFix: () => lastGeoFix,
+            openLocationEditor: window.openLocationEditor,
+            saveLocationEditor: window.saveLocationEditor
         };
     })();
 </script>

@@ -6,6 +6,7 @@ import {
   readDispatch, readDispatchOne, writeDispatch, deleteDispatch,
   readOrders, readOrder, writeOrder, deleteOrder,
   readOrderLocation, writeOrderLocationPublic, deleteOrderLocation,
+  readOrderLocks, readOrderLock, deleteOrderLock, claimOrderDevice,
   updateOrderPayments, updateOrderExpenses,
   readFleetLogs, writeFleetLog, deleteFleetLog,
   readParts, writePart, deletePart, readPartQty, writePartQty,
@@ -13,6 +14,7 @@ import {
   readMaintenanceLogs, writeMaintenanceLog, deleteMaintenanceLog,
   readOa, writeOa, deleteOa,
   readAttendanceUsers, readAttendanceUser, writeAttendanceUser, deleteAttendanceUser,
+  readAttendanceLocations, readAttendanceLocation, writeAttendanceLocation, deleteAttendanceLocation,
   readAttendanceSchedule, writeAttendanceSchedule, deleteAttendanceSchedule,
   readAttendanceSchedules,
   readAttendanceSettings, writeAttendanceSettings,
@@ -148,6 +150,10 @@ async function readValue(path) {
       if (s.length === 1) return {};
       return readOrderLocation(s[1]);
     }
+    case 'order_locks': {
+      if (s.length <= 1) return readOrderLocks();
+      return readOrderLock(s[1]);
+    }
     case 'fleetFinance': {
       const all = await readFleetLogs();
       if (s.length <= 1) return all;
@@ -185,6 +191,10 @@ async function readValue(path) {
       if (s[1] === 'users') {
         if (s.length <= 2) return readAttendanceUsers();
         return readAttendanceUser(s[2]);
+      }
+      if (s[1] === 'locations') {
+        if (s.length <= 2) return readAttendanceLocations();
+        return readAttendanceLocation(s[2]);
       }
       if (s[1] === 'schedules') {
         if (s.length <= 2) return readAttendanceSchedules();
@@ -283,6 +293,9 @@ async function writeValue(path, payload, partial = false) {
     case 'order_locations':
       if (s.length === 2) await writeOrderLocationPublic(s[1], payload);
       return;
+    case 'order_locks':
+      // 设备绑定只能通过 bind_order_device() 建立或校验，客户端不可直接写入
+      throw new Error('order_locks is write-protected; use claimOrderDevice()');
     case 'fleetFinance':
       if (s.length === 1) {
         for (const [id, value] of Object.entries(payload || {})) await writeFleetLog(id, value, false);
@@ -337,6 +350,12 @@ async function writeValue(path, payload, partial = false) {
         } else {
           await writeAttendanceSchedule(s[2], payload, partial);
         }
+      } else if (s[1] === 'locations') {
+        if (s.length === 2) {
+          for (const [id, value] of Object.entries(payload || {})) await writeAttendanceLocation(id, value, false);
+        } else {
+          await writeAttendanceLocation(s[2], payload, partial);
+        }
       } else if (s[1] === 'settings') {
         await writeAttendanceSettings(payload, partial);
       } else if (s[1] === 'logs') {
@@ -387,6 +406,7 @@ async function removeValue(path) {
     case 'orders':
     case 'completed_orders': return deleteOrder(s[1]);
     case 'order_locations': return deleteOrderLocation(s[1]);
+    case 'order_locks': return deleteOrderLock(s[1]);
     case 'fleetFinance': return deleteFleetLog(s[1]);
     case 'parts_catalog': return deletePart(s[1]);
     case 'maintenance_logs': return deleteMaintenanceLog(s[1]);
@@ -394,6 +414,7 @@ async function removeValue(path) {
     case 'oa': return deleteOa(s[1], s[2]);
     case 'attendance':
       if (s[1] === 'users') return deleteAttendanceUser(s[2]);
+      if (s[1] === 'locations') return deleteAttendanceLocation(s[2]);
       if (s[1] === 'schedules') return deleteAttendanceSchedule(s[2]);
       if (s[1] === 'logs') {
         if (s.length === 3) return deleteAttendanceLogsByDate(s[2]);
@@ -556,6 +577,7 @@ function tablesForPath(path) {
     case 'orders':
     case 'completed_orders': return ['orders', 'order_status_events', 'order_issues', 'order_expenses', 'payments', 'order_locations'];
     case 'order_locations': return ['order_locations'];
+    case 'order_locks': return ['order_device_locks'];
     case 'fleetFinance': return ['fleet_finance_logs'];
     case 'parts_catalog': return ['parts_catalog'];
     case 'parts_moves': return ['parts_moves'];
@@ -570,6 +592,7 @@ function tablesForPath(path) {
     }
     case 'attendance':
       if (s[1] === 'users') return ['attendance_users'];
+      if (s[1] === 'locations') return ['attendance_locations'];
       if (s[1] === 'schedules') return ['attendance_schedules'];
       if (s[1] === 'settings') return ['attendance_settings'];
       return ['attendance_logs'];
@@ -630,3 +653,6 @@ export function onValue(refObj, callback, options = {}) {
     if (channel) supabase.removeChannel(channel);
   };
 }
+
+/* 司机端设备绑定：页面直接调用，避免再引一层模块 */
+export { claimOrderDevice };

@@ -362,8 +362,15 @@ function eventMaps(events) {
     } else if (e.started_at) {
       item.start = ms(e.started_at);
     }
-    if (e.start_lat !== null && e.start_lat !== undefined) item.startLat = Number(e.start_lat);
-    if (e.start_lng !== null && e.start_lng !== undefined) item.startLng = Number(e.start_lng);
+    if (e.start_lat !== null && e.start_lat !== undefined) {
+      item.startLat = Number(e.start_lat);
+      // 兼容旧页面（dynamic / timeliness / client_view）读取的 lat / lng 口径
+      item.lat = Number(e.start_lat);
+    }
+    if (e.start_lng !== null && e.start_lng !== undefined) {
+      item.startLng = Number(e.start_lng);
+      item.lng = Number(e.start_lng);
+    }
     if (e.end_lat !== null && e.end_lat !== undefined) item.endLat = Number(e.end_lat);
     if (e.end_lng !== null && e.end_lng !== undefined) item.endLng = Number(e.end_lng);
     if (e.duration_seconds !== null && e.duration_seconds !== undefined) durations[key] = Number(e.duration_seconds) * 1000;
@@ -647,10 +654,10 @@ async function replaceEvents(orderId, timestamps, durations) {
       started_at: iso(t.startedAt || t.start),
       ended_at: iso(t.endedAt || t.end),
       duration_seconds: durations && durations[key] !== undefined ? Math.round(num(durations[key], 0) / 1000) : null,
-      start_lat: t.startLat === undefined ? null : num(t.startLat, 0),
-      start_lng: t.startLng === undefined ? null : num(t.startLng, 0),
-      end_lat: t.endLat === undefined ? null : num(t.endLat, 0),
-      end_lng: t.endLng === undefined ? null : num(t.endLng, 0)
+      start_lat: t.startLat !== undefined ? num(t.startLat, 0) : (t.lat !== undefined ? num(t.lat, 0) : null),
+      start_lng: t.startLng !== undefined ? num(t.startLng, 0) : (t.lng !== undefined ? num(t.lng, 0) : null),
+      end_lat: t.endLat !== undefined ? num(t.endLat, 0) : null,
+      end_lng: t.endLng !== undefined ? num(t.endLng, 0) : null
     };
   });
   if (rows.length) await expect(supabase.from('order_status_events').insert(rows));
@@ -720,6 +727,67 @@ export async function updateOrderPayments(orderId, next) {
 
 export async function updateOrderExpenses(orderId, next) {
   await replaceExpenses(orderId, next || []);
+}
+
+/* ------------------------------------------------------------------ */
+/* Driver link device lock                                             */
+/* ------------------------------------------------------------------ */
+function orderLockShape(row) {
+  return {
+    orderId: row.order_id,
+    deviceCode: row.device_code || '',
+    deviceLabel: row.device_label || '',
+    boundAt: ms(row.bound_at),
+    lastSeenAt: ms(row.last_seen_at)
+  };
+}
+
+export async function readOrderLocks() {
+  const rows = (await expect(supabase.from('order_device_locks').select('*'))) || [];
+  const out = {};
+  rows.forEach((r) => { out[r.order_id] = orderLockShape(r); });
+  return out;
+}
+
+export async function readOrderLock(orderId) {
+  const row = await one('order_device_locks', 'order_id', orderId);
+  return row ? orderLockShape(row) : null;
+}
+
+export async function deleteOrderLock(orderId) {
+  await expect(supabase.from('order_device_locks').delete().eq('order_id', orderId));
+}
+
+/* 首次打开绑定 / 再次打开校验（服务端安全定义函数，客户端拿不到他人设备码） */
+export async function claimOrderDevice(orderId, deviceCode, deviceLabel) {
+  const order = String(orderId || '').trim();
+  const code = String(deviceCode || '').trim();
+  if (!order || !code) throw new Error('orderId and deviceCode are required');
+
+  const { data, error } = await supabase.rpc('bind_order_device', {
+    p_order_id: order,
+    p_device_code: code,
+    p_device_label: deviceLabel || null
+  });
+
+  if (error) {
+    const err = new Error(error.message || String(error));
+    err.code = error.code || '';
+    err.hint = error.hint || '';
+    err.details = error.details || '';
+    throw err;
+  }
+
+  const payload = Array.isArray(data) ? data[0] : data;
+  if (!payload || typeof payload !== 'object') {
+    return { status: 'error', message: 'empty response' };
+  }
+  const status = String(payload.status || '').toLowerCase();
+  return {
+    status: ['bound', 'ok', 'locked', 'not_found', 'error'].includes(status) ? status : 'error',
+    message: payload.message || '',
+    boundAt: ms(payload.bound_at)
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1107,6 +1175,59 @@ export async function writeAttendanceUser(deviceId, payload) {
 
 export async function deleteAttendanceUser(deviceId) {
   await expect(supabase.from('attendance_users').delete().eq('device_id', deviceId));
+}
+
+/* 考勤定位点：管理员自定义，多个点各自设置允许半径（米） */
+function attendanceLocationShape(row) {
+  return {
+    id: row.id,
+    name: row.name || '',
+    lat: Number(row.lat),
+    lng: Number(row.lng),
+    radius: Number(row.radius_m || 0),
+    active: row.active !== false,
+    createdAt: ms(row.created_at),
+    updatedAt: ms(row.updated_at),
+    by: row.updated_by || ''
+  };
+}
+
+export async function readAttendanceLocations() {
+  const rows = (await expect(
+    supabase.from('attendance_locations').select('*').order('created_at', { ascending: true })
+  )) || [];
+  const out = {};
+  rows.forEach((r) => { out[r.id] = attendanceLocationShape(r); });
+  return out;
+}
+
+export async function readAttendanceLocation(id) {
+  const row = await one('attendance_locations', 'id', id);
+  return row ? attendanceLocationShape(row) : null;
+}
+
+export async function writeAttendanceLocation(id, payload, partial = false) {
+  const current = partial ? await readAttendanceLocation(id) : null;
+  const src = { ...(current || {}), ...(payload || {}) };
+  const lat = num(src.lat, NaN);
+  const lng = num(src.lng, NaN);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw new Error('invalid latitude');
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) throw new Error('invalid longitude');
+
+  const radius = Math.max(10, Math.min(20000, Math.round(num(src.radius, 200))));
+  await expect(supabase.from('attendance_locations').upsert({
+    id: id,
+    name: String(src.name || 'Attendance Point').slice(0, 120),
+    lat: lat,
+    lng: lng,
+    radius_m: radius,
+    active: src.active === undefined ? true : !!src.active,
+    updated_by: src.by || null
+  }, { onConflict: 'id' }));
+}
+
+export async function deleteAttendanceLocation(id) {
+  await expect(supabase.from('attendance_locations').delete().eq('id', id));
 }
 
 function scheduleShape(row) {
