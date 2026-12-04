@@ -24,7 +24,8 @@ import {
   readSla, writeSla, readFuel, writeFuel,
   readAudit, writeAudit,
   readDriverAdvances, writeDriverAdvance, deleteDriverAdvance,
-  writeOrderDraft, readOrderDrafts, readOrderDraft, deleteOrderDraft
+  writeOrderDraft, readOrderDrafts, readOrderDraft, deleteOrderDraft,
+  getSchemaWarnings
 } from './supabase-mappers.js';
 
 function segs(path) {
@@ -656,3 +657,6 @@ export function onValue(refObj, callback, options = {}) {
 
 /* 司机端设备绑定：页面直接调用，避免再引一层模块 */
 export { claimOrderDevice };
+
+/* 缺列降级提示：数据库未执行 20261205 迁移时，页面据此提示"新字段暂不落库" */
+export { getSchemaWarnings };

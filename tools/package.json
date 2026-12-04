@@ -7,7 +7,8 @@
     "test": "node tools-check.js . && node tools-core-unit-test.js && node tools-fuel-unit-test.js",
     "test:smoke": "node tools-pages-smoke.js",
     "test:e2e": "node tools-fuel-e2e.js",
-    "test:lock": "node tools-lock-geofence-test.js"
+    "test:lock": "node tools-lock-geofence-test.js",
+    "test:route": "node tools-order-route-test.js"
   },
   "repository": {
     "type": "git",

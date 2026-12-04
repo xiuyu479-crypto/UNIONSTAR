@@ -28,10 +28,50 @@
         .btn-main { background: var(--primary-color); color: white; border: none; padding: 15px; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; margin-top: 15px; }
         .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(5px); z-index: 1000; justify-content: center; align-items: center; }
         .modal-content { background: white; padding: 25px; border-radius: 20px; width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto; }
+
+        /* --- 地图选点 / 路线 --- */
+        .loc-row { display: flex; gap: 6px; align-items: center; }
+        .loc-row input { flex: 1; min-width: 0; }
+        .btn-map { padding: 10px 12px; border-radius: 8px; border: 1px solid #dfe8ff; background: #f0f6ff; color: var(--primary-color); cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap; }
+        .btn-map:hover { background: #e3eeff; }
+        .coord-chip { font-size: 11px; color: #2f6f4f; font-family: ui-monospace, Menlo, Consolas, monospace; min-height: 15px; }
+        .coord-chip.none { color: #9aa4b2; font-family: inherit; }
+        .route-summary { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .route-pill { background: var(--c-primary-soft); border: 1px solid var(--c-primary-soft-border); color: var(--primary-color); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; }
+        .route-pill.plain { background: #f7f9fc; border-color: #e8edf4; color: #5b6b7f; font-weight: 600; }
+        .route-pill.warn { background: var(--c-warning-soft); border-color: #fde3bf; color: var(--c-warning); }
+        #routeMap { height: 260px; border-radius: 12px; overflow: hidden; border: 1px solid #dfe8ff; background: #f7f9fc; }
+        .route-empty { font-size: 13px; color: #8a94a6; }
+        .hint-line { display: none; margin-top: 12px; font-size: 12px; color: var(--c-warning); background: var(--c-warning-soft); border: 1px solid #fde3bf; border-radius: 8px; padding: 8px 10px; }
+
+        .map-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); backdrop-filter: blur(5px); z-index: 1200; justify-content: center; align-items: center; padding: 16px; }
+        .map-modal.show { display: flex; }
+        .map-modal-content { background: #fff; border-radius: 20px; width: 100%; max-width: 880px; max-height: 92vh; display: flex; flex-direction: column; padding: 18px; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .map-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .map-modal-head h3 { margin: 0; font-size: 17px; color: var(--primary-color); }
+        .map-close { border: none; background: #f0f2f5; color: #666; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 16px; }
+        .map-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .map-toolbar input[type=text] { flex: 1; min-width: 180px; }
+        .map-toolbar select { padding: 9px 8px; }
+        .map-search-results { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; }
+        .map-search-item { text-align: left; border: 1px solid #eef1f6; background: #fafcff; border-radius: 8px; padding: 6px 9px; font-size: 12px; cursor: pointer; color: #333; }
+        .map-search-item:hover { background: #f0f6ff; border-color: #dfe8ff; }
+        #pickerMap { height: 400px; border-radius: 12px; border: 1px solid #dfe8ff; background: #f7f9fc; }
+        .map-picked { font-size: 13px; color: #333; background: #f7f9fc; border: 1px solid #e8edf4; border-radius: 10px; padding: 9px 11px; line-height: 1.6; }
+        .map-picked b { font-family: ui-monospace, Menlo, Consolas, monospace; color: #2f6f4f; }
+        .map-fallback { display: none; border: 1px dashed #d0d7e2; border-radius: 12px; padding: 12px; background: #fafcff; font-size: 13px; color: #5b6b7f; }
+        .map-fallback .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+        .map-fallback input { flex: 1; min-width: 120px; }
+        .map-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+        .btn-ghost { background: #f0f2f5; color: #44546a; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+        .btn-solid { background: var(--primary-color); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+        .btn-solid:disabled { opacity: .55; cursor: not-allowed; }
+        .task-meta { font-size: 12px; color: #7a8794; margin-top: 3px; }
     </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assets/css/theme.css">
 <script src="assets/js/tms-core.js"></script>
+<script src="assets/js/tms-map.js"></script>
 <script>// 登录校验：凭证存 sessionStorage，关闭浏览器/退出登录后需重新输密码
 TMS.session.requireLogin();</script>
 </head>
@@ -54,17 +94,53 @@ TMS.session.requireLogin();</script>
                     <div class="form-grid">
                         <div class="form-group"><label>项目名称</label><input type="text" id="projName" required></div>
                         <div class="form-group"><label>客户</label><select id="clientSelect" required></select></div>
-                        <div class="form-group"><label>装货地</label><input type="text" id="loadP" required></div>
-                        <div class="form-group"><label>卸货地</label><input type="text" id="offP" required></div>
+                        <div class="form-group">
+                            <label>货物种类</label>
+                            <input type="text" id="cargoType" list="cargoTypeList" placeholder="如：普货 / 铜精矿 / 集装箱">
+                            <datalist id="cargoTypeList">
+                                <option value="普货 General Cargo"></option>
+                                <option value="散货 Bulk"></option>
+                                <option value="集装箱 Container"></option>
+                                <option value="冷链 Reefer"></option>
+                                <option value="危险品 Dangerous Goods"></option>
+                                <option value="矿产品 Minerals"></option>
+                                <option value="农产品 Agri Produce"></option>
+                                <option value="其他 Other"></option>
+                            </datalist>
+                        </div>
+                        <div class="form-group">
+                            <label>装货地</label>
+                            <div class="loc-row">
+                                <input type="text" id="loadP" required>
+                                <button type="button" class="btn-map" onclick="openMapPicker('load')"><i class="bi bi-geo-alt"></i> 地图选点</button>
+                            </div>
+                            <div class="coord-chip none" id="loadCoord">未选点（可手工填写地址）</div>
+                        </div>
+                        <div class="form-group">
+                            <label>卸货地</label>
+                            <div class="loc-row">
+                                <input type="text" id="offP" required>
+                                <button type="button" class="btn-map" onclick="openMapPicker('off')"><i class="bi bi-geo-alt"></i> 地图选点</button>
+                            </div>
+                            <div class="coord-chip none" id="offCoord">未选点（可手工填写地址）</div>
+                        </div>
                     </div>
                 </div>
                 <div class="card">
-                    <div class="section-title">2. 选择车辆</div>
+                    <div class="section-title">2. 路线与里程（地图选点后自动计算）</div>
+                    <div class="route-summary" id="routeSummary">
+                        <span class="route-empty">装货点与卸货点都选好坐标后，自动计算路径与距离；该距离会流转到派车单的「重车里程」。</span>
+                    </div>
+                    <div id="routeMap" style="display:none"></div>
+                    <div class="hint-line" id="schemaHint"></div>
+                </div>
+                <div class="card">
+                    <div class="section-title">3. 选择车辆</div>
                     <button type="button" class="btn-main" style="background:#f0f6ff; color:var(--c-primary); margin:0;" onclick="openVModal()">+ 勾选任务车辆</button>
                     <div id="selectedVDisplay" class="v-tag-container"></div>
                 </div>
                 <div class="card">
-                    <div class="section-title">3. 费用预设</div>
+                    <div class="section-title">4. 费用预设</div>
                     <div class="form-grid">
                         <div class="form-group">
                             <label>预设运费 Rate</label>
@@ -110,9 +186,39 @@ TMS.session.requireLogin();</script>
         </div>
     </div>
 
+    <!-- 地图选点弹窗：多地图源 + 地名搜索 + 逆地理编码 -->
+    <div id="mapModal" class="map-modal" role="dialog" aria-modal="true">
+        <div class="map-modal-content">
+            <div class="map-modal-head">
+                <h3 id="mapModalTitle">地图选点</h3>
+                <button type="button" class="map-close" onclick="closeMapPicker()" aria-label="关闭">&times;</button>
+            </div>
+            <div class="map-toolbar">
+                <input type="text" id="mapSearchInput" placeholder="搜索地名（例：Lusaka / Ndola / Chipata）">
+                <button type="button" class="btn-map" id="mapSearchBtn"><i class="bi bi-search"></i> 搜索</button>
+                <select id="mapSourceSelect" title="底图源"></select>
+            </div>
+            <div class="map-search-results" id="mapSearchResults"></div>
+            <div id="pickerMap"></div>
+            <div class="map-fallback" id="mapFallback">
+                地图组件加载失败（网络受限）。可直接填写经纬度后点「使用坐标」，系统会读取该坐标最近的地名并计算里程。
+                <div class="row">
+                    <input type="number" id="manualLat" placeholder="纬度 lat" step="0.000001">
+                    <input type="number" id="manualLng" placeholder="经度 lng" step="0.000001">
+                    <button type="button" class="btn-map" id="manualUseBtn">使用坐标</button>
+                </div>
+            </div>
+            <div class="map-picked" id="mapPicked">点击地图选择位置</div>
+            <div class="map-actions">
+                <button type="button" class="btn-ghost" onclick="closeMapPicker()">取消</button>
+                <button type="button" class="btn-solid" id="mapConfirmBtn" disabled>确认选点</button>
+            </div>
+        </div>
+    </div>
+
     <script type="module">
         import { initializeApp } from "./assets/js/supabase-compat.js";
-        import { getDatabase, ref, push, onValue, update, get, set, remove } from "./assets/js/supabase-compat.js";
+        import { getDatabase, ref, push, onValue, update, get, set, remove, getSchemaWarnings } from "./assets/js/supabase-compat.js";
 
         const supabaseConfig = window.SUPABASE_CONFIG || {};
 
@@ -144,18 +250,286 @@ TMS.session.requireLogin();</script>
             document.getElementById('vModal').style.display = 'none';
         };
 
+        /* ==============================================================
+           地图选点 + 路线里程
+           - 装货点 / 卸货点各自选坐标，选完读取最近地名回填输入框
+           - 两点都有坐标后自动算路径与距离，结果随派车单流转
+           - 底图 / 逆地理 / 路径都走 tms-map.js 的多源兜底
+        ============================================================== */
+        const geoState = { load: null, off: null };   // { lat, lng, name }
+        let routeInfo = null;                          // { distanceKm, durationMin, source, approx, geometry }
+        let routeView = null;                          // 路线预览地图句柄
+        let routeLayers = null;
+        let pickerHandle = null;                       // 选点地图句柄（跨多次打开复用，避免容器重复初始化）
+        let pickerMarker = null;
+        let pickerTarget = null;                       // 'load' | 'off'
+        let pickedPoint = null;                        // 当前弹窗里选中的点
+        let geoSeq = 0;
+
+        const escHtml = (v) => String(v === null || v === undefined ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        function renderCoordChip(which) {
+            const el = document.getElementById(which === 'load' ? 'loadCoord' : 'offCoord');
+            const p = geoState[which];
+            if (!p) {
+                el.className = 'coord-chip none';
+                el.textContent = '未选点（可手工填写地址）';
+                return;
+            }
+            el.className = 'coord-chip';
+            el.textContent = '坐标 ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + (p.name ? ' · ' + p.name : '');
+        }
+
+        function setPickedInfo(p) {
+            const box = document.getElementById('mapPicked');
+            const btn = document.getElementById('mapConfirmBtn');
+            if (!p) {
+                box.textContent = '点击地图选择位置';
+                btn.disabled = true;
+                return;
+            }
+            box.innerHTML = '坐标 <b>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</b>' +
+                '<br>最近地名：' + (p.name ? escHtml(p.name) : '<span style="color:#946200">正在读取…</span>');
+            btn.disabled = false;
+        }
+
+        window.openMapPicker = async (target) => {
+            const modal = document.getElementById('mapModal');
+            const title = document.getElementById('mapModalTitle');
+            const fallback = document.getElementById('mapFallback');
+            title.textContent = target === 'load' ? '选择装货点' : '选择卸货点';
+            modal.classList.add('show');
+            document.body.style.overflow = 'hidden';
+
+            pickerTarget = target;
+            pickedPoint = null;
+            setPickedInfo(null);
+            document.getElementById('mapSearchResults').innerHTML = '';
+
+            const ok = await TMS.map.ensureLeaflet();
+            if (!ok) {
+                document.getElementById('pickerMap').style.display = 'none';
+                fallback.style.display = 'block';
+                return;
+            }
+            document.getElementById('pickerMap').style.display = 'block';
+            fallback.style.display = 'none';
+
+            const existing = geoState[target];
+            const center = existing ? [existing.lat, existing.lng] : TMS.map.DEFAULT_CENTER;
+            if (!pickerHandle) {
+                // 先探测哪个底图源当前可达，避免被墙的源让地图白屏
+                const src = await TMS.map.pickReachableSource();
+                pickerHandle = TMS.map.createMap('pickerMap', { center: center, zoom: existing ? 13 : 6, sourceKey: src.key });
+                pickerHandle.map.on('click', (e) => pickPoint(e.latlng.lat, e.latlng.lng));
+                // 底图源切换器
+                const sel = document.getElementById('mapSourceSelect');
+                sel.innerHTML = pickerHandle.sources.map(s => `<option value="${s.key}">${s.label}</option>`).join('');
+                sel.value = pickerHandle.getSource().key;
+                sel.onchange = () => pickerHandle.setSource(sel.value);
+                pickerHandle.onSourceChange((src) => { sel.value = src.key; });
+            } else {
+                pickerHandle.invalidate();
+                pickerHandle.map.setView(center, existing ? 13 : 6);
+            }
+            if (existing) {
+                placePickerMarker(existing.lat, existing.lng);
+                pickedPoint = { lat: existing.lat, lng: existing.lng, name: existing.name || '' };
+                setPickedInfo(pickedPoint);
+            } else {
+                clearPickerMarker();
+            }
+            setTimeout(() => { if (pickerHandle) pickerHandle.invalidate(); }, 150);
+        };
+
+        window.closeMapPicker = () => {
+            document.getElementById('mapModal').classList.remove('show');
+            document.body.style.overflow = '';
+            pickerTarget = null;
+            pickedPoint = null;
+        };
+
+        function placePickerMarker(lat, lng) {
+            if (!pickerHandle || !window.L) return;
+            if (!pickerMarker) {
+                pickerMarker = window.L.marker([lat, lng]).addTo(pickerHandle.map);
+            } else {
+                pickerMarker.setLatLng([lat, lng]);
+            }
+        }
+
+        function clearPickerMarker() {
+            if (pickerMarker && pickerHandle) {
+                try { pickerHandle.map.removeLayer(pickerMarker); } catch (e) { /* ignore */ }
+            }
+            pickerMarker = null;
+        }
+
+        async function pickPoint(lat, lng, knownName) {
+            if (!pickerTarget) return;
+            const p = { lat: Number(lat), lng: Number(lng), name: knownName || '' };
+            pickedPoint = p;
+            placePickerMarker(p.lat, p.lng);
+            setPickedInfo(p);
+            if (knownName) return;
+
+            const seq = ++geoSeq;
+            const hit = await TMS.map.reverseGeocode(p.lat, p.lng, 'zh-CN,zh,en');
+            if (seq !== geoSeq || pickedPoint !== p) return; // 已被更新的选点取代
+            p.name = hit ? hit.name : '';
+            if (!hit) {
+                document.getElementById('mapPicked').innerHTML =
+                    '坐标 <b>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</b>' +
+                    '<br><span style="color:#946200">地名读取失败（地图服务暂不可用），可确认后手工修改地址</span>';
+                return;
+            }
+            setPickedInfo(p);
+        }
+
+        document.getElementById('mapConfirmBtn').addEventListener('click', () => {
+            if (!pickerTarget || !pickedPoint) return;
+            const p = pickedPoint;
+            const target = pickerTarget;
+            const input = document.getElementById(target === 'load' ? 'loadP' : 'offP');
+            if (p.name) input.value = p.name;       // 选点后回填最近地名
+            geoState[target] = { lat: p.lat, lng: p.lng, name: p.name };
+            renderCoordChip(target);
+            closeMapPicker();
+            if (geoState.load && geoState.off) refreshRoute();
+            else renderRouteSummary();
+        });
+
+        // 地图组件不可用时的手工坐标降级
+        document.getElementById('manualUseBtn').addEventListener('click', () => {
+            const lat = parseFloat(document.getElementById('manualLat').value);
+            const lng = parseFloat(document.getElementById('manualLng').value);
+            if (!isFinite(lat) || !isFinite(lng)) { alert('请填写有效的经纬度'); return; }
+            pickPoint(lat, lng);
+        });
+
+        // 地名搜索
+        document.getElementById('mapSearchBtn').addEventListener('click', async () => {
+            const q = document.getElementById('mapSearchInput').value.trim();
+            const box = document.getElementById('mapSearchResults');
+            if (!q) return;
+            box.innerHTML = '<div class="map-search-item">搜索中…</div>';
+            const list = await TMS.map.searchPlace(q);
+            if (!list.length) {
+                box.innerHTML = '<div class="map-search-item">没有找到该地名，可直接在地图上点选</div>';
+                return;
+            }
+            box.innerHTML = '';
+            list.forEach(item => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'map-search-item';
+                b.textContent = item.name + '  ·  ' + item.lat.toFixed(4) + ', ' + item.lng.toFixed(4);
+                b.onclick = () => {
+                    if (pickerHandle) pickerHandle.map.setView([item.lat, item.lng], 13);
+                    pickPoint(item.lat, item.lng, item.name);
+                };
+                box.appendChild(b);
+            });
+        });
+        document.getElementById('mapSearchInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); document.getElementById('mapSearchBtn').click(); }
+        });
+
+        function renderRouteSummary(loading) {
+            const box = document.getElementById('routeSummary');
+            if (loading) {
+                box.innerHTML = '<span class="route-empty">正在计算路径与距离…</span>';
+                return;
+            }
+            if (!routeInfo) {
+                box.innerHTML = '<span class="route-empty">装货点与卸货点都选好坐标后，自动计算路径与距离；该距离会流转到派车单的「重车里程」。</span>';
+                return;
+            }
+            const r = routeInfo;
+            box.innerHTML =
+                '<span class="route-pill"><i class="bi bi-signpost-2"></i> 里程 ' + TMS.map.fmtKm(r.distanceKm) + '</span>' +
+                '<span class="route-pill plain"><i class="bi bi-clock"></i> 预计 ' + TMS.map.fmtMin(r.durationMin) + '</span>' +
+                '<span class="route-pill ' + (r.approx ? 'warn' : 'plain') + '">数据源：' + escHtml(r.source) + '</span>' +
+                '<button type="button" class="btn-map" id="routeRecalcBtn"><i class="bi bi-arrow-repeat"></i> 重新计算</button>';
+            const btn = document.getElementById('routeRecalcBtn');
+            if (btn) btn.onclick = () => refreshRoute(true);
+        }
+
+        async function refreshRoute(force) {
+            if (!geoState.load || !geoState.off) { renderRouteSummary(); return; }
+            if (routeInfo && !force) { renderRouteSummary(); return; }
+            renderRouteSummary(true);
+            const info = await TMS.map.route(geoState.load, geoState.off);
+            routeInfo = info;
+            renderRouteSummary();
+            await drawRoutePreview();
+        }
+
+        async function drawRoutePreview() {
+            const box = document.getElementById('routeMap');
+            if (!routeInfo || !routeInfo.geometry) { box.style.display = 'none'; return; }
+            const ok = await TMS.map.ensureLeaflet();
+            if (!ok) { box.style.display = 'none'; return; }   // 地图不可用时只显示里程，不影响提交
+            box.style.display = 'block';
+            const a = geoState.load, b = geoState.off;
+            if (!routeView) {
+                routeView = TMS.map.createMap(box, { center: [a.lat, a.lng], zoom: 8 });
+                routeLayers = window.L.layerGroup().addTo(routeView.map);
+            } else {
+                routeView.invalidate();
+            }
+            routeLayers.clearLayers();
+            window.L.marker([a.lat, a.lng]).bindPopup('装货点：' + escHtml(a.name || '')).addTo(routeLayers);
+            window.L.marker([b.lat, b.lng]).bindPopup('卸货点：' + escHtml(b.name || '')).addTo(routeLayers);
+            const line = window.L.polyline(routeInfo.geometry, {
+                color: routeInfo.approx ? '#d9822b' : '#1e63d8',
+                weight: 4,
+                dashArray: routeInfo.approx ? '8 8' : null
+            }).addTo(routeLayers);
+            try { routeView.map.fitBounds(line.getBounds(), { padding: [24, 24] }); } catch (e) { /* ignore */ }
+            setTimeout(() => routeView && routeView.invalidate(), 150);
+        }
+
+        // 地址被手工改写时，坐标仍然保留；若手工清空地址则一并清掉坐标，避免地名与坐标对不上
+        ['loadP', 'offP'].forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                const which = id === 'loadP' ? 'load' : 'off';
+                if (!e.target.value.trim() && geoState[which]) {
+                    geoState[which] = null;
+                    routeInfo = null;
+                    renderCoordChip(which);
+                    renderRouteSummary();
+                    document.getElementById('routeMap').style.display = 'none';
+                }
+            });
+        });
+
+        renderCoordChip('load');
+        renderCoordChip('off');
+
         document.getElementById('orderForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if(selectedVehicles.length === 0) return alert("请至少选择一辆车");
 
             const batchId = Date.now();
+            const cargoType = document.getElementById('cargoType').value.trim();
+            const loadPt = geoState.load, offPt = geoState.off;
             const promises = selectedVehicles.map(v => {
                 // 修改点：确保所有单位从当前页面的 select 框中实时抓取
                 return push(ref(db, 'tms/dispatch'), {
                     projectName: document.getElementById('projName').value,
                     client: document.getElementById('clientSelect').value,
+                    cargoType: cargoType,
                     loadP: document.getElementById('loadP').value,
                     offP: document.getElementById('offP').value,
+                    loadLat: loadPt ? loadPt.lat : null,
+                    loadLng: loadPt ? loadPt.lng : null,
+                    offLat: offPt ? offPt.lat : null,
+                    offLng: offPt ? offPt.lng : null,
+                    routeKm: routeInfo ? routeInfo.distanceKm : null,
+                    routeMin: routeInfo ? routeInfo.durationMin : null,
+                    routeSource: routeInfo ? routeInfo.source : '',
                     head: v.head,
                     trailer: v.trailer,
                     status: 'pending',
@@ -181,7 +555,12 @@ TMS.session.requireLogin();</script>
             });
 
             await Promise.all(promises);
-            alert("项目已成功存入待发车列表");
+            const warn = getSchemaWarnings();
+            if (warn.length) {
+                alert("项目已存入待发车列表。\n\n提示：数据库尚未执行 20261205 迁移，货物种类 / 坐标 / 路线里程暂时不会落库（原有功能不受影响）。\n请在 Supabase SQL Editor 执行：\n" + warn[0].migration);
+            } else {
+                alert("项目已成功存入待发车列表");
+            }
             location.reload();
         });
 
@@ -237,8 +616,12 @@ TMS.session.requireLogin();</script>
                 const data = s.val() || {};
                 Object.keys(data).filter(id => data[id].status === status).forEach(id => {
                     const item = data[id];
+                    const extras = [];
+                    if (item.cargoType) extras.push('货物种类：' + escHtml(item.cargoType));
+                    if (item.routeKm !== null && item.routeKm !== undefined && item.routeKm !== '') extras.push('路线里程：' + escHtml(item.routeKm) + ' km');
                     list.innerHTML += `<div class="task-item ${status}">
-                        <div><b>${item.projectName}</b><br><small>${item.head} | ${item.client}</small></div>
+                        <div><b>${escHtml(item.projectName)}</b><br><small>${escHtml(item.head)} | ${escHtml(item.client)}</small>
+                        ${extras.length ? `<div class="task-meta">${extras.join(' · ')}</div>` : ''}</div>
                         ${status === 'pending' ? `<button class="btn-main" style="width:auto;margin:0;padding:8px 15px" onclick="location.href='dispatch.html?orderId=${id}'">填写派车单</button>` : 
                           (status === 'dispatched' ? `<button class="btn-main" style="width:auto;margin:0;padding:8px 15px;background:var(--c-success)" onclick="window.finishTask('${id}')">确认完结</button>` : '<span>已归档</span>')}
                     </div>`;

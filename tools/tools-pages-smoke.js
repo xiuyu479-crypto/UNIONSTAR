@@ -7,6 +7,8 @@ const {
     DBKEY, APP_MODULE, DB_MODULE, CHART_STUB, JSPDF_STUB,
     COMPAT_APP_STUB, COMPAT_DB_STUB
 } = require('./mock-firebase');
+const { compatModule } = require('./mock-compat');
+const { clientModule } = require('./mock-supabase');
 const { startServer } = require('./mock-server');
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -138,6 +140,28 @@ const PAGES = [
     page.on('request', req => {
         const url = req.url();
         try {
+            // 项目已迁移到 Supabase：页面 import 的是 assets/js/supabase-compat.js，
+            // 这里整份替换成离线假实现（数据仍走 localStorage 的 tms/* 树）。
+            // 之前这里没拦它，supabase-js 的 ESM 依赖被兜底成 text/plain，
+            // 导致所有页面都因模块加载失败而报错。
+            if (url.endsWith('/assets/js/supabase-compat.js')) {
+                return req.respond({
+                    status: 200,
+                    contentType: 'application/javascript; charset=utf-8',
+                    headers: CORS,
+                    body: compatModule(DBKEY)
+                });
+            }
+            // password.html 直接 import supabase-client.js（登录页只用到 auth + profiles 查询），
+            // 这里同样替换成离线假客户端，避免 supabase-js 的 CDN ESM 依赖被兜底成 text/plain。
+            if (url.endsWith('/assets/js/supabase-client.js')) {
+                return req.respond({
+                    status: 200,
+                    contentType: 'application/javascript; charset=utf-8',
+                    headers: CORS,
+                    body: clientModule()
+                });
+            }
             if (url.includes('firebase-app-compat.js')) return req.respond({ status: 200, contentType: 'application/javascript', headers: CORS, body: COMPAT_APP_STUB });
             if (url.includes('firebase-database-compat.js')) return req.respond({ status: 200, contentType: 'application/javascript', headers: CORS, body: COMPAT_DB_STUB });
             if (url.includes('firebase-app.js')) return req.respond({ status: 200, contentType: 'application/javascript', headers: CORS, body: APP_MODULE });

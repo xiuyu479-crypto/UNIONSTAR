@@ -272,8 +272,8 @@ TMS.session.requireLogin();
         <i class="bi bi-car-front card-icon"></i>
         车辆档案
     </div>
-    <!-- 占位入口：GPS 运营商 API 未接入，仅展示功能预告 -->
-    <div class="card" onclick="openDrivingModal()" id="btnDriving">
+    <!-- 行驶数据：GPS 运营商 API 未接入，按要求在首页隐藏（弹窗与逻辑保留，后续接入可直接恢复显示） -->
+    <div class="card" onclick="openDrivingModal()" id="btnDriving" style="display:none">
         <span class="card-soon" id="drivingSoon">待接入</span>
         <i class="bi bi-speedometer card-icon"></i>
         行驶数据
@@ -289,6 +289,11 @@ TMS.session.requireLogin();
     <div class="card" onclick="go('maintenance.html')" id="btn6">
         <i class="bi bi-tools card-icon"></i>
         车辆维护
+    </div>
+    <!-- 高价值配件追踪：入口由「车辆维护」移到首页，页面沿用原有 highvalue.html（同一套代码，仅跳转） -->
+    <div class="card" onclick="go('highvalue.html')" id="btnHighValue">
+        <i class="bi bi-shield-check card-icon"></i>
+        高价值配件追踪
     </div>
     <div class="card" onclick="go('tracking.html')" id="btn7">
         <i class="bi bi-share card-icon"></i>
@@ -440,6 +445,7 @@ const langPack = {
         btn4:"OA流程申请",
         btn5:"已完成订单记录",
         btn6:"车辆维护",
+        btnHighValue: "高价值配件追踪",
         btn7:"客户追踪",
         btn8:"车队费用统计",
         btn9:"客户账单",
@@ -470,6 +476,7 @@ const langPack = {
         btn4:"Application Process",
         btn5:"Completed Orders",
         btn6:"Maintenance",
+        btnHighValue: "High-value Parts Tracking",
         btn7:"Clients tracking",
         btn8:"Fleet Cost",
         btn9:"Client Billing",
@@ -502,6 +509,7 @@ function applyLang(){
     updateCard("btn4", t.btn4, "person-badge");
     updateCard("btn5", t.btn5, "file-earmark-text");
     updateCard("btn6", t.btn6, "tools");
+    updateCard("btnHighValue", t.btnHighValue, "shield-check");
     updateCard("btn7", t.btn7, "share");
     updateCard("btn8", t.btn8, "cash-stack");
     updateCard("btn9", t.btn9, "receipt");

@@ -43,6 +43,7 @@ textarea{min-height:120px}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assets/css/theme.css">
 <script src="assets/js/tms-core.js"></script>
+<script src="assets/js/tms-map.js"></script>
 <script>// 登录校验：凭证存 sessionStorage，关闭浏览器/退出登录后需重新输密码
 TMS.session.requireLogin();</script>
 </head>
@@ -87,6 +88,18 @@ TMS.session.requireLogin();</script>
       </div>
 
       <div><label data-key="customerLabel">客户名称</label><input id="customer" class="input"></div>
+      <div><label data-key="cargoTypeLabel">货物种类</label><input id="cargoType" class="input" list="cargoTypeList" placeholder="如：普货 / 铜精矿 / 集装箱">
+        <datalist id="cargoTypeList">
+          <option value="普货 General Cargo"></option>
+          <option value="散货 Bulk"></option>
+          <option value="集装箱 Container"></option>
+          <option value="冷链 Reefer"></option>
+          <option value="危险品 Dangerous Goods"></option>
+          <option value="矿产品 Minerals"></option>
+          <option value="农产品 Agri Produce"></option>
+          <option value="其他 Other"></option>
+        </datalist>
+      </div>
       <div><label data-key="tractorLabel">车头车牌号</label><input id="tractor" class="input"></div>
       <div><label data-key="trailerLabel">拖车车牌号</label><input id="trailer" class="input"></div>
       <div><label data-key="driverLabel">司机姓名</label><input id="driver" class="input"></div>
@@ -184,6 +197,7 @@ const customerEl = getEl('customer'), tractorEl = getEl('tractor'), trailerEl = 
       loadedKmEl = getEl('loadedKm'), emptyFuelEl = getEl('emptyFuel'), loadedFuelEl = getEl('loadedFuel'),
       fuelEmptyEl = getEl('fuelEmpty'), fuelLoadedEl = getEl('fuelLoaded'), fuelTotalEl = getEl('fuelTotal'),
       allowanceEl = getEl('allowance'), transitEl = getEl('transit'), notesEl = getEl('notes'),
+      cargoTypeEl = getEl('cargoType'),
       saveDraftBtn = getEl('saveDraftBtn'), exportPdfBtn = getEl('exportPdfBtn'),
       saveDispatchBtn = getEl('saveDispatchBtn'), statusEl = getEl('status'),
       orderTypeEl = getEl('orderType'); // New Element
@@ -192,7 +206,7 @@ const customerEl = getEl('customer'), tractorEl = getEl('tractor'), trailerEl = 
 let loadedDispatchData = null; // 保存原始派车单数据，供 readForm 写入订单
 if (dispatchOrderId) {
   const dispatchRef = ref(db, `tms/dispatch/${dispatchOrderId}`);
-  get(dispatchRef).then((snapshot) => {
+  get(dispatchRef).then(async (snapshot) => {
     if (snapshot.exists()) {
       const data = snapshot.val();
       loadedDispatchData = data;
@@ -201,15 +215,42 @@ if (dispatchOrderId) {
       trailerEl.value = data.trailer || "";
       pickupAddrEl.value = data.loadP || "";
       dropoffAddrEl.value = data.offP || "";
-      
+      cargoTypeEl.value = data.cargoType || "";
+
       // 修复点2：动态获取 Bonus 的单位，如果不存在则默认为 ZMW
       const feeNotes = `[Project: ${data.projectName}]\n` +
                        `Rate: ${data.fRate.val} ${data.fRate.unit}\n` +
                        `Trip Money: ${data.fTrip.val} ${data.fTrip.unit}\n` +
                        `Bonus: ${data.fBonus ? data.fBonus.val : 0} ${data.fBonus && data.fBonus.unit ? data.fBonus.unit : 'ZMW'}`;
       notesEl.value = feeNotes;
-      
-      statusEl.innerText = lang === 'zh' ? "已自动填充预设项目信息" : "Project info auto-filled";
+
+      // 地图选点算出的路线里程 → 重车里程（自动带出，无需手工填）
+      let routeKm = Number(data.routeKm) || 0;
+      if (routeKm > 0) {
+        loadedKmEl.value = routeKm;
+        calcFuel();
+      } else if (TMS.map && TMS.map.validPoint({ lat: data.loadLat, lng: data.loadLng }) &&
+                 TMS.map.validPoint({ lat: data.offLat, lng: data.offLng })) {
+        // 新建订单时没算成功（地图服务当时不可用）：这里按坐标补算一次
+        const info = await TMS.map.route(
+          { lat: Number(data.loadLat), lng: Number(data.loadLng) },
+          { lat: Number(data.offLat), lng: Number(data.offLng) }
+        );
+        if (info && info.distanceKm > 0) {
+          loadedKmEl.value = info.distanceKm;
+          loadedDispatchData.routeKm = info.distanceKm;
+          loadedDispatchData.routeMin = info.durationMin;
+          loadedDispatchData.routeSource = info.source;
+          calcFuel();
+          routeKm = info.distanceKm;
+        }
+      }
+
+      const lang2 = localStorage.getItem('tms_lang') || 'zh';
+      const routeNote = routeKm > 0
+        ? (lang2 === 'zh' ? ` · 重车里程 ${routeKm} km（${data.routeSource || '地图路径'}）` : ` · Loaded ${routeKm} km (${data.routeSource || 'map route'})`)
+        : '';
+      statusEl.innerText = (lang2 === 'zh' ? "已自动填充预设项目信息" : "Project info auto-filled") + routeNote;
     }
   });
 }
@@ -232,6 +273,7 @@ const langPack = {
     typeCross: '跨境运输 (Cross-border)',
     typeDomestic: '境内运输 (Domestic)',
     customerLabel: '客户名称',
+    cargoTypeLabel: '货物种类',
     tractorLabel: '车头车牌号',
     trailerLabel: '拖车车牌号',
     driverLabel: '司机姓名',
@@ -280,6 +322,7 @@ const langPack = {
     typeCross: 'Cross-border Transport',
     typeDomestic: 'Domestic Transport',
     customerLabel: 'Customer Name',
+    cargoTypeLabel: 'Cargo Type',
     tractorLabel: 'Tractor Plate',
     trailerLabel: 'Trailer Plate',
     driverLabel: 'Driver Name',
@@ -367,6 +410,7 @@ function readForm(){
     orderType: orderTypeEl.value, // Captured Order Type
     customer: customerEl.value, tractor: tractorEl.value, trailer: trailerEl.value,
     driver: driverEl.value, driverPhone: driverPhoneEl.value,
+    cargoType: cargoTypeEl.value,   // 货物种类：随订单流转到已完成订单留存
     pickupAddr: pickupAddrEl.value, pickupContact: pickupContactEl.value, pickupPhone: pickupPhoneEl.value,
     dropoffAddr: dropoffAddrEl.value, dropoffContact: dropoffContactEl.value, dropoffPhone: dropoffPhoneEl.value,
     emptyKm: f.eKm, loadedKm: f.lKm,
@@ -387,6 +431,11 @@ function readForm(){
     base.fRate = loadedDispatchData.fRate || null;
     base.fTrip = loadedDispatchData.fTrip || null;
     base.fBonus = loadedDispatchData.fBonus || null;
+    // 地图选点的装卸货点坐标一并写入订单，便于后续在地图上回看线路
+    base.pickupLat = loadedDispatchData.loadLat === undefined ? null : loadedDispatchData.loadLat;
+    base.pickupLng = loadedDispatchData.loadLng === undefined ? null : loadedDispatchData.loadLng;
+    base.dropoffLat = loadedDispatchData.offLat === undefined ? null : loadedDispatchData.offLat;
+    base.dropoffLng = loadedDispatchData.offLng === undefined ? null : loadedDispatchData.offLng;
   }
   return base;
 }
@@ -423,7 +472,9 @@ exportPdfBtn.addEventListener('click', async () => {
   };
 
   const rowH = 35; const halfW = contentWidth / 2;
-  drawCell(margin, y, contentWidth, rowH, "CUSTOMER NAME", d.customer, true); y += rowH;
+  // 货物种类与客户名称同行，避免多占一行把签名区挤出版面
+  drawCell(margin, y, halfW, rowH, "CUSTOMER NAME", d.customer, true);
+  drawCell(margin + halfW, y, halfW, rowH, "CARGO TYPE", d.cargoType, true); y += rowH;
   drawCell(margin, y, halfW, rowH, "TRACTOR NO.", d.tractor); drawCell(margin + halfW, y, halfW, rowH, "TRAILER NO.", d.trailer); y += rowH;
   drawCell(margin, y, halfW, rowH, "DRIVER NAME", d.driver); drawCell(margin + halfW, y, halfW, rowH, "DRIVER PHONE", d.driverPhone);
   y += rowH + 20; doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("LOGISTICS DETAILS", margin, y); y += 10;
@@ -552,6 +603,7 @@ getEl("loadLastBtn").addEventListener("click", async () => {
     if(last.orderType) orderTypeEl.value = last.orderType; // Load order Type
     customerEl.value = last.customer || "";
     tractorEl.value = last.tractor || "";
+    cargoTypeEl.value = last.cargoType || "";
     pickupAddrEl.value = last.pickupAddr || "";
     dropoffAddrEl.value = last.dropoffAddr || "";
     calcFuel();

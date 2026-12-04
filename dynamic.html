@@ -76,11 +76,51 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f5f7fb;margin:0;color:#2
 .issue-actions { display: flex; gap: 10px; }
 .btn-resolve { flex: 1; background: var(--c-success); color: white; padding: 10px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
 .btn-close { flex: 1; background: #eee; color: #333; padding: 10px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+
+/* --- 地图事件：车辆节点位置 / 状态 / 异常红点 --- */
+.mapev-modal { display: none; position: fixed; inset: 0; background: rgba(16,24,40,.55); z-index: 2500; align-items: center; justify-content: center; padding: 14px; }
+.mapev-modal.show { display: flex; }
+.mapev-content { background: #fff; width: 100%; max-width: 1180px; height: 90vh; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.mapev-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #eef0f4; flex-wrap: wrap; }
+.mapev-head h3 { margin: 0; font-size: 16px; color: var(--c-text); display: flex; align-items: center; gap: 6px; }
+.mapev-head .sp { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mapev-head select { padding: 6px 8px; border: 1px solid #d0d7e2; border-radius: 6px; font-size: 12px; }
+.mapev-body { flex: 1; display: flex; min-height: 0; }
+.mapev-map { flex: 1; min-width: 0; background: #f5f7fb; }
+.mapev-side { width: 300px; border-left: 1px solid #eef0f4; overflow-y: auto; padding: 10px; background: #fafbfd; }
+.mapev-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #5b6b7f; padding: 8px 14px; border-top: 1px solid #eef0f4; background: #fcfdff; }
+.mapev-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.mapev-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.mapev-item { border: 1px solid #eef0f4; background: #fff; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; cursor: pointer; }
+.mapev-item:hover { border-color: #dfe8ff; background: #f7faff; }
+.mapev-item.issue { border-color: #fbd5d1; background: #fff8f7; }
+.mapev-item .plate { font-weight: 700; font-size: 13px; color: var(--c-text); }
+.mapev-item .st { font-size: 12px; color: var(--c-primary); font-weight: 600; margin-top: 2px; }
+.mapev-item .mt { font-size: 11px; color: #7a8794; margin-top: 3px; line-height: 1.5; }
+.mapev-badge { display: inline-block; font-size: 11px; font-weight: 700; color: var(--c-danger); background: var(--c-danger-soft); border: 1px solid #fbd5d1; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+.mapev-empty { color: #999; font-size: 13px; padding: 20px 8px; text-align: center; }
+.mapev-fail { padding: 20px; font-size: 13px; color: #946200; background: #fff7e6; border: 1px solid #ffe2b0; border-radius: 8px; margin: 14px; }
+
+/* 地图上的车辆标记 */
+@keyframes mapevPulse { 0% { box-shadow: 0 0 0 0 rgba(217,45,32,.55); } 70% { box-shadow: 0 0 0 12px rgba(217,45,32,0); } 100% { box-shadow: 0 0 0 0 rgba(217,45,32,0); } }
+.mapev-pin { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mapev-pin .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c-primary); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); flex: 0 0 auto; }
+.mapev-pin.issue .dot { background: var(--c-danger); animation: mapevPulse 1.6s infinite; }
+.mapev-pin.stale .dot { background: #d9822b; }
+.mapev-pin .lbl { background: rgba(255,255,255,.95); border: 1px solid #d0d7e2; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; color: #22303f; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.mapev-pin.issue .lbl { border-color: #fbd5d1; color: #b42318; }
+.mapev-node { width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 2px solid var(--c-primary); }
+.mapev-node.done { background: var(--c-primary); }
+@media (max-width: 820px) {
+  .mapev-body { flex-direction: column; }
+  .mapev-side { width: auto; max-height: 38vh; border-left: none; border-top: 1px solid #eef0f4; }
+}
 </style>
 <link rel="stylesheet" href="./assets/css/style.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assets/css/theme.css">
 <script src="assets/js/tms-core.js"></script>
+<script src="assets/js/tms-map.js"></script>
 </head>
 <body>
 <script>
@@ -94,6 +134,7 @@ TMS.session.requireLogin();
     <div id="headerSub" style="font-size:12px;color:var(--c-text-muted);margin-top:1px">按客户分组，实时监控车辆状态与计时</div>
   </div>
   <div id="topbarActions" style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <button class="btn" id="btnMapEvents" onclick="window.openMapEvents()"><i class="bi bi-geo-alt-fill"></i> <span id="btnMapEventsText">地图事件</span></button>
     <button class="btn" onclick="window.location.href='index.html'">返回主页面</button>
     <button class="btn" id="btnTimeliness" style="display:none" onclick="window.location.href='timeliness.html'">时效统计</button>
   </div>
@@ -125,6 +166,31 @@ if (TMS.session.isAdmin()) {
   </div>
 </div>
 
+<!-- 地图事件：车辆节点位置 + 当前状态 + 异常红点（多公开地图源） -->
+<div class="mapev-modal" id="mapEventsModal" role="dialog" aria-modal="true">
+  <div class="mapev-content">
+    <div class="mapev-head">
+      <h3><i class="bi bi-geo-alt-fill"></i> <span id="mapevTitle">地图事件</span></h3>
+      <div class="sp">
+        <span style="font-size:12px;color:#7a8794" id="mapevCount"></span>
+        <select id="mapevSource" title="底图源"></select>
+        <button class="smallBtn toggleBtn" id="mapevRefresh"><i class="bi bi-arrow-repeat"></i> <span id="mapevRefreshText">刷新</span></button>
+        <button class="smallBtn" id="mapevClose"><i class="bi bi-x-lg"></i> <span id="mapevCloseText">关闭</span></button>
+      </div>
+    </div>
+    <div class="mapev-body">
+      <div class="mapev-map" id="mapevMap"></div>
+      <div class="mapev-side" id="mapevSide"></div>
+    </div>
+    <div class="mapev-legend">
+      <span><i class="mapev-dot" style="background:var(--c-primary)"></i> <span id="lgLive">司机最新位置</span></span>
+      <span><i class="mapev-dot" style="background:#d9822b"></i> <span id="lgStale">位置超过 30 分钟未更新</span></span>
+      <span><i class="mapev-dot" style="background:var(--c-danger)"></i> <span id="lgIssue">司机已上报异常</span></span>
+      <span><i class="mapev-dot" style="background:#fff;border:2px solid var(--c-primary);box-sizing:border-box"></i> <span id="lgNode">状态节点位置</span></span>
+    </div>
+  </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "./assets/js/supabase-compat.js";
 import { getDatabase, ref, onValue, set, update, remove, get } from "./assets/js/supabase-compat.js";
@@ -142,6 +208,8 @@ const CUS_EXPANDED_KEY = 'tms_cus_expanded';
 
 // 位置独立订阅：新节点优先，历史订单内嵌的 location 字段自动回落
 let LOC_MAP = {};
+// 订单原始快照（地图事件用；列表渲染用的是分组后的副本）
+let RAW_ORDERS = {};
 // 司机端链接设备绑定：orderId -> { deviceCode, deviceLabel, boundAt }
 let LOCK_MAP = {};
 // 当前列表的订单索引，供位置更新时做局部 DOM 刷新
@@ -233,9 +301,11 @@ document.getElementById('topbarActions').appendChild(switchBtn);
 const ordersRef = ref(db, ORDERS_PATH);
 onValue(ordersRef, snap=>{
   const data = snap.val() || {};
+  RAW_ORDERS = data;
   document.getElementById('loading').style.display = 'none';
   const grouped = groupByCustomer(data);
   renderCustomers(grouped);
+  renderMapEvents();
 });
 
 /* GPS 上报现在只改 tms/order_locations，不再写进订单树，
@@ -244,6 +314,7 @@ onValue(ordersRef, snap=>{
 onValue(ref(db, LOC_PATH), snap=>{
   LOC_MAP = snap.val() || {};
   refreshLocLines();
+  renderMapEvents();
 });
 
 /* 司机端链接设备绑定：只读展示（写操作走 report.html 的绑定函数），
@@ -762,6 +833,254 @@ btnResolveIssue.onclick = async () => {
         alert(trans("操作失败: ","Operation failed: ") + e.message);
     }
 };
+
+/* ============================================================
+   地图事件：把车辆节点位置、当前状态、司机上报的异常标在同一张地图上
+   - 底图多源（OpenStreetMap / CARTO / Esri），可手动切换，连续失败自动换源
+   - 司机最新位置来自 tms/order_locations（司机端持续上报）
+   - 状态节点位置来自 statusTimestamps（司机滑动确认时读取的定位）
+   - 司机上报异常（hasActiveIssue）的车辆用红点 + 闪烁标注
+   ============================================================ */
+const mapev = { open: false, handle: null, layer: null, markers: {}, needFit: true };
+
+function mapevStateOf(order) {
+    const type = order.orderType || 'cross_border';
+    const STATES = STATES_BY_TYPE[type] || STATES_BY_TYPE.cross_border;
+    const raw = Number(order.statusStep) || 1;
+    const step = Math.min(Math.max(raw, 1), STATES.length);
+    const cur = STATES[step - 1];
+    return {
+        STATES: STATES,
+        label: lang === 'en' ? cur.en_label : cur.zh_label,
+        note: lang === 'en' ? cur.en_note : cur.zh_note
+    };
+}
+
+// 已记录的节点位置（按流程顺序）
+function mapevNodes(order) {
+    const STATES = (STATES_BY_TYPE[order.orderType || 'cross_border'] || STATES_BY_TYPE.cross_border);
+    const ts = order.statusTimestamps || {};
+    const step = Number(order.statusStep) || 1;
+    const out = [];
+    STATES.forEach((s, idx) => {
+        const t = ts[s.key];
+        if (!t) return;
+        const lat = Number(t.lat !== undefined ? t.lat : t.startLat);
+        const lng = Number(t.lng !== undefined ? t.lng : t.startLng);
+        if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
+        out.push({
+            key: s.key,
+            label: lang === 'en' ? s.en_label : s.zh_label,
+            lat: lat,
+            lng: lng,
+            at: Number(t.startedAt || t.start || t.end || 0),
+            done: idx < step - 1
+        });
+    });
+    return out;
+}
+
+function mapevPopupHtml(row) {
+    const o = row.order;
+    const lines = [
+        '<b>' + escapeHtml(row.plate) + '</b>' + (row.hasIssue ? ' <span class="mapev-badge">' + trans('异常', 'Issue') + '</span>' : ''),
+        trans('状态', 'Status') + '：' + escapeHtml(row.st.label) + '（' + escapeHtml(row.st.note) + '）',
+        trans('订单', 'Order') + '：' + escapeHtml(o.orderId || row.id),
+        trans('客户', 'Customer') + '：' + escapeHtml(o.customer || '—'),
+        trans('司机', 'Driver') + '：' + escapeHtml(o.driver || '—'),
+        trans('线路', 'Route') + '：' + escapeHtml((o.pickupAddr || '—') + ' → ' + (o.dropoffAddr || '—'))
+    ];
+    if (row.loc) {
+        lines.push(trans('位置更新', 'Updated') + '：' + TMS.util.dt(row.loc.at) +
+            (row.loc.acc ? '（±' + Math.round(row.loc.acc) + ' m）' : ''));
+    } else if (row.main && row.main.fromNode) {
+        lines.push('<span style="color:#946200">' + trans('司机尚未上报实时位置，显示最近节点位置', 'No live GPS yet, showing last node position') + '</span>');
+    }
+    lines.push('<span style="font-family:ui-monospace,Menlo,Consolas,monospace;color:#2f6f4f">' +
+        TMS.geo.fmt(row.main.lat, row.main.lng) + '</span>');
+    if (row.hasIssue) {
+        const last = (o.issues && o.issues.length) ? o.issues[o.issues.length - 1] : null;
+        if (last) {
+            lines.push('<span style="color:#b42318">' + trans('异常', 'Issue') + '：' +
+                escapeHtml((last.typeZh || last.typeEn || '') + ' ' + (last.message || '')) + '</span>');
+        }
+    }
+    return lines.join('<br>');
+}
+
+function renderMapEvents() {
+    if (!mapev.open || !mapev.handle || !window.L) return;
+    const side = document.getElementById('mapevSide');
+    const countEl = document.getElementById('mapevCount');
+    mapev.layer.clearLayers();
+    mapev.markers = {};
+
+    const ids = Object.keys(RAW_ORDERS || {});
+    const rows = [];
+    const bounds = [];
+    let withPos = 0, issues = 0;
+
+    ids.forEach(id => {
+        const order = Object.assign({}, RAW_ORDERS[id], { _id: id });
+        const st = mapevStateOf(order);
+        const loc = TMS.loc.of(order, LOC_MAP);
+        const nodes = mapevNodes(order);
+        const plate = order.tractor || order.trailer || order.plate || id;
+        const hasIssue = !!order.hasActiveIssue;
+        if (hasIssue) issues++;
+
+        let main = null;
+        if (loc) {
+            const mins = TMS.geo.minutesAgo(loc.at);
+            main = { lat: loc.lat, lng: loc.lng, at: loc.at, stale: mins !== null && mins > 30, fromNode: false };
+        } else if (nodes.length) {
+            const n = nodes[nodes.length - 1];
+            main = { lat: n.lat, lng: n.lng, at: n.at, stale: false, fromNode: true };
+        }
+
+        const row = { id: id, plate: plate, order: order, st: st, loc: loc, nodes: nodes, main: main, hasIssue: hasIssue };
+        rows.push(row);
+        if (!main) return;
+
+        withPos++;
+        bounds.push([main.lat, main.lng]);
+
+        // 节点轨迹
+        if (nodes.length > 1) {
+            window.L.polyline(nodes.map(n => [n.lat, n.lng]), {
+                color: '#1e63d8', weight: 2, opacity: 0.45, dashArray: '4 6'
+            }).addTo(mapev.layer);
+        }
+        nodes.forEach(n => {
+            const icon = window.L.divIcon({
+                className: '',
+                html: '<div class="mapev-node' + (n.done ? ' done' : '') + '"></div>',
+                iconSize: [9, 9],
+                iconAnchor: [4, 4]
+            });
+            window.L.marker([n.lat, n.lng], { icon: icon }).addTo(mapev.layer)
+                .bindPopup('<b>' + escapeHtml(n.label) + '</b><br>' + TMS.util.dt(n.at) +
+                    '<br><span style="font-family:ui-monospace,Menlo,Consolas,monospace;color:#2f6f4f">' +
+                    TMS.geo.fmt(n.lat, n.lng) + '</span>');
+        });
+
+        // 车辆主标记：车牌 + 当前状态（异常红点）
+        const cls = 'mapev-pin' + (hasIssue ? ' issue' : '') + (main.stale ? ' stale' : '');
+        const pin = window.L.divIcon({
+            className: '',
+            html: '<div class="' + cls + '"><span class="dot"></span><span class="lbl">' +
+                escapeHtml(plate) + ' · ' + escapeHtml(st.note) + '</span></div>',
+            iconSize: [12, 12],
+            iconAnchor: [6, 6]
+        });
+        const mk = window.L.marker([main.lat, main.lng], { icon: pin, zIndexOffset: hasIssue ? 1000 : 0 })
+            .addTo(mapev.layer);
+        mk.bindPopup(mapevPopupHtml(row));
+        mapev.markers[id] = mk;
+    });
+
+    // 右侧车辆列表
+    side.innerHTML = '';
+    if (!rows.length) {
+        side.innerHTML = '<div class="mapev-empty">' + trans('暂无在途订单', 'No active orders') + '</div>';
+    } else {
+        rows.sort((a, b) => (b.hasIssue ? 1 : 0) - (a.hasIssue ? 1 : 0));
+        rows.forEach(row => {
+            const item = document.createElement('div');
+            item.className = 'mapev-item' + (row.hasIssue ? ' issue' : '');
+            const pos = row.main
+                ? (row.loc
+                    ? trans('位置', 'Pos') + ' ' + TMS.geo.fmt(row.main.lat, row.main.lng, 4) + ' · ' + TMS.util.dt(row.loc.at)
+                    : trans('仅节点位置', 'Node position only'))
+                : trans('暂无定位', 'No GPS yet');
+            item.innerHTML =
+                '<div class="plate">' + escapeHtml(row.plate) +
+                (row.hasIssue ? '<span class="mapev-badge">' + trans('异常', 'Issue') + '</span>' : '') + '</div>' +
+                '<div class="st">' + escapeHtml(row.st.label) + ' · ' + escapeHtml(row.st.note) + '</div>' +
+                '<div class="mt">' + escapeHtml(row.order.customer || '—') + ' · ' + escapeHtml(row.order.driver || '—') +
+                '<br>' + pos + '</div>';
+            item.onclick = () => {
+                const mk = mapev.markers[row.id];
+                if (!mk || !row.main) return;
+                mapev.handle.map.setView([row.main.lat, row.main.lng], 13);
+                mk.openPopup();
+            };
+            side.appendChild(item);
+        });
+    }
+
+    countEl.textContent = trans(
+        '在途 ' + ids.length + ' 单 · 有定位 ' + withPos + ' · 异常 ' + issues,
+        ids.length + ' active · ' + withPos + ' located · ' + issues + ' issue(s)'
+    );
+
+    if (mapev.needFit && bounds.length) {
+        try {
+            mapev.handle.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+        } catch (e) { /* ignore */ }
+        mapev.needFit = false;
+    }
+}
+
+window.openMapEvents = async () => {
+    const modal = document.getElementById('mapEventsModal');
+    const mapBox = document.getElementById('mapevMap');
+    modal.classList.add('show');
+    document.body.style.overflow = 'hidden';
+    mapev.open = true;
+    mapev.needFit = true;
+
+    const ok = await TMS.map.ensureLeaflet();
+    if (!ok) {
+        mapBox.innerHTML = '<div class="mapev-fail">' +
+            trans('地图组件加载失败（网络受限）。请稍后重试，或直接查看列表里的位置与状态。',
+                  'Map component failed to load. Retry later, or use the list for positions and status.') + '</div>';
+        renderMapEvents();
+        return;
+    }
+    if (!mapev.handle) {
+        const src = await TMS.map.pickReachableSource();
+        mapev.handle = TMS.map.createMap(mapBox, { center: TMS.map.DEFAULT_CENTER, zoom: 6, sourceKey: src.key });
+        mapev.layer = window.L.layerGroup().addTo(mapev.handle.map);
+        const sel = document.getElementById('mapevSource');
+        sel.innerHTML = mapev.handle.sources.map(s => '<option value="' + s.key + '">' + s.label + '</option>').join('');
+        sel.value = mapev.handle.getSource().key;
+        sel.onchange = () => mapev.handle.setSource(sel.value);
+        mapev.handle.onSourceChange(src => { sel.value = src.key; });
+    } else {
+        mapev.handle.invalidate();
+    }
+    renderMapEvents();
+    setTimeout(() => { if (mapev.handle) { mapev.handle.invalidate(); renderMapEvents(); } }, 200);
+};
+
+window.closeMapEvents = () => {
+    document.getElementById('mapEventsModal').classList.remove('show');
+    document.body.style.overflow = '';
+    mapev.open = false;
+};
+
+document.getElementById('mapevClose').addEventListener('click', window.closeMapEvents);
+document.getElementById('mapevRefresh').addEventListener('click', () => {
+    mapev.needFit = true;
+    renderMapEvents();
+});
+document.getElementById('mapEventsModal').addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'mapEventsModal') window.closeMapEvents();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mapev.open) window.closeMapEvents();
+});
+
+// 地图事件弹窗的静态文案
+document.getElementById('btnMapEventsText').textContent = trans('地图事件', 'Map Events');
+document.getElementById('mapevTitle').textContent = trans('地图事件 · 车辆节点与状态', 'Map Events · Vehicle Nodes & Status');
+document.getElementById('mapevRefreshText').textContent = trans('刷新', 'Refresh');
+document.getElementById('mapevCloseText').textContent = trans('关闭', 'Close');
+document.getElementById('lgLive').textContent = trans('司机最新位置', 'Latest driver position');
+document.getElementById('lgStale').textContent = trans('位置超过 30 分钟未更新', 'Position older than 30 min');
+document.getElementById('lgIssue').textContent = trans('司机已上报异常', 'Issue reported by driver');
+document.getElementById('lgNode').textContent = trans('状态节点位置', 'Status node position');
 
 </script>
 

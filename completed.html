@@ -100,6 +100,7 @@ TMS.session.requireRole(['admin']);
         <tr>
           <th>订单信息</th>
           <th>客户/车牌</th>
+          <th>货物种类</th>
           <th>完成天数</th>
           <th>里程/油耗</th>
           <th>预设运费(USD)</th>
@@ -113,7 +114,7 @@ TMS.session.requireRole(['admin']);
         </tr>
       </thead>
       <tbody id="tableBody">
-        <tr><td colspan="12" style="text-align:center;padding:40px;color:#999">正在同步云端数据...</td></tr>
+        <tr><td colspan="13" style="text-align:center;padding:40px;color:#999">正在同步云端数据...</td></tr>
       </tbody>
     </table>
   </div>
@@ -334,7 +335,7 @@ function render(dateF = '', keyF = '') {
     tableBody.innerHTML = '';
     // 如果还没加载完数据，暂不渲染
     if (Object.keys(allOrders).length === 0 && Object.keys(allDispatch).length === 0) {
-         tableBody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:#999">正在同步云端数据...</td></tr>';
+         tableBody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:40px;color:#999">正在同步云端数据...</td></tr>';
          return;
     }
 
@@ -342,7 +343,7 @@ function render(dateF = '', keyF = '') {
 
     entries.forEach(([id, o]) => {
         const dateStr = o.archivedAt ? new Date(o.archivedAt).toLocaleDateString() : '-';
-        const searchStr = `${o.orderId} ${o.customer} ${o.tractor} ${o.driver}`.toLowerCase();
+        const searchStr = `${o.orderId} ${o.customer} ${o.tractor} ${o.driver} ${o.cargoType || ''}`.toLowerCase();
 
         // 修复：日期筛选。dateF 是 YYYY-MM-DD，需把归档时间转成同格式比较，而不是用本地化字符串 includes
         let matchDate = true;
@@ -369,6 +370,7 @@ function render(dateF = '', keyF = '') {
             row.innerHTML = `
                 <td><b>${o.orderId || id}</b><br><small>${o.driver || '-'}</small></td>
                 <td>${o.customer || '-'}<br><small style="color:var(--accent)">${o.tractor || '-'}</small></td>
+                <td>${TMS.util.esc(o.cargoType || '-')}</td>
                 <td>${fin.days} 天</td>
                 <td>${fuelCell}</td>
                 <td style="color:var(--accent); font-weight:bold">$${fin.revenueUSD.toFixed(2)}</td>
@@ -444,14 +446,14 @@ searchBtn.addEventListener('click', () => {
 }));
 
 document.getElementById('exportBtn').addEventListener('click', () => {
-    let csv = "\uFEFF订单号,客户,车牌,司机,完成天数,里程,预设油量(L),额外油量(L),实际油量(L),是否超油,运费(USD),过境费(USD),燃油成本(USD),路上费用(USD),OA明细(USD),路上明细,其他费用(USD),毛利(USD),汇率,日期\n";
+    let csv = "\uFEFF订单号,客户,车牌,司机,货物种类,完成天数,里程,预设油量(L),额外油量(L),实际油量(L),是否超油,运费(USD),过境费(USD),燃油成本(USD),路上费用(USD),OA明细(USD),路上明细,其他费用(USD),毛利(USD),汇率,日期\n";
     Object.values(allOrders).forEach(o => {
         const f = computeFinance(o);
         const expTxt = (f.expItems || []).map(i =>
             `${i.name}|${Number(i.amount).toFixed(2)} ${i.currency}@${Number(i.rate).toFixed(2)}|$${Number(i.usd).toFixed(2)}${i.isOA ? '|OA' : ''}${i.liters > 0 ? '|' + i.liters.toFixed(2) + 'L' : ''}`
         ).join(' ; ');
         csv += [
-            o.orderId, o.customer, o.tractor, o.driver, f.days,
+            o.orderId, o.customer, o.tractor, o.driver, o.cargoType || '', f.days,
             (Number(o.loadedKm) || 0) + (Number(o.emptyKm) || 0),
             f.fuel.presetL.toFixed(2), f.fuel.extraL.toFixed(2), f.fuel.actualL.toFixed(2),
             f.fuel.over ? '超油 ' + (f.fuel.overPct * 100).toFixed(0) + '%' : (f.fuel.hasBaseline ? '正常' : ''),

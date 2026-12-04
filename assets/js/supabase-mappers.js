@@ -37,7 +37,14 @@ export const clean = (obj) => {
 
 async function expect(result) {
   const resolved = await result;
-  if (resolved && resolved.error) throw new Error(resolved.error.message || String(resolved.error));
+  if (resolved && resolved.error) {
+    // 保留 PostgREST 的 code / details / hint，方便上层判断「缺表 / 缺列」
+    const err = new Error(resolved.error.message || String(resolved.error));
+    err.code = resolved.error.code;
+    err.details = resolved.error.details;
+    err.hint = resolved.error.hint;
+    throw err;
+  }
   return resolved ? resolved.data : null;
 }
 
@@ -49,6 +56,64 @@ async function one(table, column, value, select = '*') {
   const rows = (await expect(supabase.from(table).select(select).eq(column, value).limit(1))) || [];
   return rows[0] || null;
 }
+
+/* ------------------------------------------------------------------ */
+/* 新增列的缺列降级                                                     */
+/* ------------------------------------------------------------------ */
+/* 20261205 迁移给 dispatch_orders / orders 加了货物种类、装卸货点坐标、
+   路线里程等列。若数据库还没执行该迁移，直接 upsert 带新列的行会整条失败，
+   连带原有功能（新建订单、派车、归档）一起写不进去。
+   这里在遇到「找不到列」时自动去掉新列重试一次：老功能不受影响，
+   只是新字段暂时不落库，并把提示暴露给页面（getSchemaWarnings）。 */
+const OPTIONAL_COLUMNS = {
+  dispatch_orders: [
+    'cargo_type', 'load_lat', 'load_lng', 'off_lat', 'off_lng',
+    'route_distance_km', 'route_duration_min', 'route_source'
+  ],
+  orders: [
+    'cargo_type', 'pickup_lat', 'pickup_lng', 'dropoff_lat', 'dropoff_lng'
+  ]
+};
+
+const MIGRATION_HINT = 'supabase/migrations/20261205_order_cargo_route.sql';
+const schemaWarnings = [];
+
+export function getSchemaWarnings() {
+  return schemaWarnings.slice();
+}
+
+function isMissingColumnError(e) {
+  const text = String((e && (e.message || e.details || e.hint)) || e || '');
+  return (e && (e.code === 'PGRST204' || e.code === '42703')) ||
+    /could not find the .* column|column .* does not exist|schema cache/i.test(text);
+}
+
+function noteSchemaWarning(table) {
+  if (schemaWarnings.some((w) => w.table === table)) return;
+  schemaWarnings.push({ table, at: Date.now(), migration: MIGRATION_HINT });
+  console.warn('[TMS] 数据库缺少新列（' + table + '）：货物种类 / 坐标 / 路线里程暂不落库，请执行 ' + MIGRATION_HINT);
+  try { window.__TMS_SCHEMA_WARN__ = schemaWarnings.slice(); } catch (e) { /* ignore */ }
+}
+
+async function upsertRow(table, row, onConflict) {
+  try {
+    await expect(supabase.from(table).upsert(clean(row), { onConflict }));
+  } catch (e) {
+    const optional = OPTIONAL_COLUMNS[table];
+    if (!optional || !isMissingColumnError(e)) throw e;
+    const slim = Object.assign({}, row);
+    optional.forEach((c) => { delete slim[c]; });
+    await expect(supabase.from(table).upsert(clean(slim), { onConflict }));
+    noteSchemaWarning(table);
+  }
+}
+
+// 坐标 / 里程：空值保持 null（0,0 是无效坐标，不能当成"已选点"）
+const numOrNull = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 function parseAmount(value, fallbackCurrency = 'ZMW') {
   const raw = String(value ?? '');
@@ -292,7 +357,16 @@ function dispatchShape(row) {
     fTrip: { val: Number(row.f_trip_amount || 0), unit: row.f_trip_currency || 'ZMW' },
     fBonus: { val: Number(row.f_bonus_amount || 0), unit: row.f_bonus_currency || 'ZMW' },
     transit: { val: Number(row.transit_amount || 0), unit: row.transit_currency || 'USD' },
-    confirmedOrderId: row.confirmed_order_id || ''
+    confirmedOrderId: row.confirmed_order_id || '',
+    // 20261205：货物种类 + 地图选点坐标 + 路线里程（未迁移时这些列不存在，返回空）
+    cargoType: row.cargo_type || '',
+    loadLat: numOrNull(row.load_lat),
+    loadLng: numOrNull(row.load_lng),
+    offLat: numOrNull(row.off_lat),
+    offLng: numOrNull(row.off_lng),
+    routeKm: numOrNull(row.route_distance_km),
+    routeMin: numOrNull(row.route_duration_min),
+    routeSource: row.route_source || ''
   };
 }
 
@@ -313,12 +387,19 @@ export async function writeDispatch(id, payload, partial = false) {
   const map = {
     projectName: 'project_name', client: 'client_name', loadP: 'load_point',
     offP: 'offload_point', head: 'head', trailer: 'trailer', status: 'status',
-    batchId: 'batch_id', confirmedOrderId: 'confirmed_order_id'
+    batchId: 'batch_id', confirmedOrderId: 'confirmed_order_id',
+    // 20261205：货物种类 + 地图选点坐标 + 路线里程
+    cargoType: 'cargo_type', loadLat: 'load_lat', loadLng: 'load_lng',
+    offLat: 'off_lat', offLng: 'off_lng',
+    routeKm: 'route_distance_km', routeMin: 'route_duration_min', routeSource: 'route_source'
   };
   Object.keys(map).forEach((k) => {
     if (!partial || Object.prototype.hasOwnProperty.call(payload, k)) {
       if (payload[k] !== undefined) row[map[k]] = payload[k] === '' ? null : payload[k];
     }
+  });
+  ['load_lat', 'load_lng', 'off_lat', 'off_lng', 'route_distance_km', 'route_duration_min'].forEach((c) => {
+    if (row[c] !== undefined) row[c] = numOrNull(row[c]);
   });
   const pairs = [
     ['fRate', 'f_rate_amount', 'f_rate_currency'],
@@ -337,7 +418,7 @@ export async function writeDispatch(id, payload, partial = false) {
   });
   if (Object.prototype.hasOwnProperty.call(payload, 'createdAt') && !partial) row.created_at = iso(payload.createdAt);
   if (Object.keys(row).length > 1) {
-    await expect(supabase.from('dispatch_orders').upsert(clean(row), { onConflict: 'id' }));
+    await upsertRow('dispatch_orders', row, 'id');
   }
 }
 
@@ -405,6 +486,12 @@ function orderShape(row, children = {}) {
     dropoffContact: row.dropoff_contact || '',
     dropoffPhone: row.dropoff_phone || '',
     route: row.route || '',
+    // 20261205：货物种类 + 装卸货点坐标（随订单归档留存）
+    cargoType: row.cargo_type || '',
+    pickupLat: numOrNull(row.pickup_lat),
+    pickupLng: numOrNull(row.pickup_lng),
+    dropoffLat: numOrNull(row.dropoff_lat),
+    dropoffLng: numOrNull(row.dropoff_lng),
     emptyKm: Number(row.empty_km || 0),
     loadedKm: Number(row.loaded_km || 0),
     fuelPreset: Number(row.fuel_preset_l || 0),
@@ -545,6 +632,9 @@ const ORDER_COLUMNS = {
   pickupAddr: 'pickup_address', pickupContact: 'pickup_contact', pickupPhone: 'pickup_phone',
   dropoffAddr: 'dropoff_address', dropoffContact: 'dropoff_contact', dropoffPhone: 'dropoff_phone',
   route: 'route', emptyKm: 'empty_km', loadedKm: 'loaded_km',
+  // 20261205：货物种类 + 装卸货点坐标
+  cargoType: 'cargo_type', pickupLat: 'pickup_lat', pickupLng: 'pickup_lng',
+  dropoffLat: 'dropoff_lat', dropoffLng: 'dropoff_lng',
   fuelPreset: 'fuel_preset_l', fuelTotal: 'fuel_preset_l',
   fuelEmptyL: 'fuel_empty_l', fuelLoadedL: 'fuel_loaded_l',
   emptyFuelRate: 'empty_fuel_rate', loadedFuelRate: 'loaded_fuel_rate',
@@ -564,6 +654,9 @@ function orderRow(id, payload, partial = false) {
       if (v === '') v = null;
       row[ORDER_COLUMNS[k]] = v;
     }
+  });
+  ['pickup_lat', 'pickup_lng', 'dropoff_lat', 'dropoff_lng'].forEach((c) => {
+    if (row[c] !== undefined) row[c] = numOrNull(row[c]);
   });
   const pairs = [
     ['fRate', 'f_rate_amount', 'f_rate_currency'],
@@ -679,7 +772,7 @@ async function writeOrderLocation(orderId, loc) {
 export async function writeOrder(id, payload, partial = false) {
   const row = orderRow(id, payload, partial);
   if (Object.keys(row).length > 1) {
-    await expect(supabase.from('orders').upsert(clean(row), { onConflict: 'id' }));
+    await upsertRow('orders', row, 'id');
   }
   if (Object.prototype.hasOwnProperty.call(payload, 'payments')) await replacePayments(id, payload.payments);
   if (Object.prototype.hasOwnProperty.call(payload, 'expenses')) await replaceExpenses(id, payload.expenses);
