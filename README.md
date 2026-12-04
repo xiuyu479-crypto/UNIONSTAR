@@ -22,6 +22,8 @@ https://github.com/xiuyu479-crypto/UNIONSTAR
 - 迁移：
   - `supabase/migrations/20261204_driver_lock_attendance_geofence.sql`（设备锁表 + 绑定函数）
   - `supabase/migrations/20261206_driver_link_anon_access.sql`（**必跑**：司机端免登录的匿名授权）
+  - `supabase/migrations/20261207_driver_upsert_grant_fix.sql`（已跑过旧版 20261206 的库需补跑：
+    PostgREST 的 upsert 会写 `id = EXCLUDED.id`，orders 的 UPDATE 授权必须包含 `id` 列）
 - 规则：
   - 司机**第一次**打开链接时，浏览器生成并保存一个设备码（`localStorage` 中的 `tms_device_code_v1`），
     服务端 `bind_order_device()` 先把订单与该设备码**占位**（此时 `confirmed = false`）。

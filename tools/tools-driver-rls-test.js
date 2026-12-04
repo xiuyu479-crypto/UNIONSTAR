@@ -60,6 +60,7 @@ let db;
 
   console.log('\n[2] 应用本次迁移 20261206');
   await db.exec(read('20261206_driver_link_anon_access.sql'));
+  await db.exec(read('20261207_driver_upsert_grant_fix.sql'));
   console.log('  PASS 迁移执行成功');
 
   // ---- 准备数据（以 owner 身份，等价于管理端写入）----
@@ -136,14 +137,21 @@ let db;
   });
   await check('PostgREST upsert 路径（INSERT .. ON CONFLICT）', async () => {
     // 司机端每次写入都是 supabase.from('orders').upsert({id,...},{onConflict:'id'})
+    // 注意：PostgREST 会把冲突键一起写进 SET（id = EXCLUDED.id），
+    // 少了 update(id) 授权整条 upsert 会 401 —— 这正是 20261207 修的问题。
     await db.exec(`insert into public.orders (id, status, status_step) values ('ORD-DRV', 'Loading', 3)
-                   on conflict (id) do update set status = excluded.status, status_step = excluded.status_step`);
+                   on conflict (id) do update set id = excluded.id, status = excluded.status, status_step = excluded.status_step`);
     // 归档时只带 archived_at
     await db.exec(`insert into public.orders (id, archived_at) values ('ORD-DRV', now())
-                   on conflict (id) do update set archived_at = excluded.archived_at`);
+                   on conflict (id) do update set id = excluded.id, archived_at = excluded.archived_at`);
     const r = await db.query(`select status, status_step, archived_at is not null as archived from public.orders where id = 'ORD-DRV'`);
     assert(r.rows[0].status === 'Loading' && r.rows[0].status_step === 3 && r.rows[0].archived === true, JSON.stringify(r.rows[0]));
     return 'upsert ok';
+  });
+  await check('补授 id 之后仍然不能改单号（WITH CHECK 拦住）', async () => {
+    await expectErr(`update public.orders set id = 'ORD-STOLEN' where id = 'ORD-DRV'`,
+      /row-level security/i, '不该能改单号');
+    return 'blocked';
   });
   await check('没有锁的订单 upsert 会被 RLS 拒绝（不能凭空建单）', async () => {
     await expectErr(`insert into public.orders (id, status) values ('ORD-NEW','hacked')`,

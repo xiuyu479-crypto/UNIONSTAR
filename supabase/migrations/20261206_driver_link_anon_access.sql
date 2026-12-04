@@ -409,7 +409,10 @@ create policy orders_driver_update on public.orders
 
 grant select on public.orders to anon;
 grant insert (id, status, status_step, has_active_issue, archived_at) on public.orders to anon;
-grant update (status, status_step, has_active_issue, archived_at) on public.orders to anon;
+-- 注意：必须包含 id。PostgREST 的 upsert 会把冲突键写进 DO UPDATE SET
+-- （id = EXCLUDED.id），缺这一列整条 upsert 会 401（42501 permission denied）。
+-- 补授 id 不会让人改单号：UPDATE 策略的 WITH CHECK 要求新 id 也有本机设备绑定。
+grant update (id, status, status_step, has_active_issue, archived_at) on public.orders to anon;
 
 -- 7.2 订单子表：一律按 order_id 归属判定
 do $$
