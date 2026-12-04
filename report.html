@@ -451,7 +451,8 @@
 
 <script type="module">
 import { initializeApp } from "./assets/js/supabase-compat.js";
-import { getDatabase, ref, onValue, get, update, push, serverTimestamp, set, remove, runTransaction, claimOrderDevice } from "./assets/js/supabase-compat.js";
+import { getDatabase, ref, onValue, get, update, remove, runTransaction,
+         claimOrderDevice, confirmOrderDevice, driverSelfCheck, closeDriverDispatch, submitDriverExpense } from "./assets/js/supabase-compat.js";
 
 const supabaseConfig = window.SUPABASE_CONFIG || {};
 
@@ -659,7 +660,7 @@ async function bootDriverTerminal() {
 }
 
 async function startOrderTerminal(claimResult) {
-    // 先确认订单可读（RLS / 网络问题会在这里给出明确提示，而不是白屏）
+    // 先确认订单可读（设备授权 / RLS / 网络问题会在这里给出明确提示，而不是白屏）
     let data = null;
     try {
         const snap = await get(ref(db, `tms/orders/${orderId}`));
@@ -667,16 +668,60 @@ async function startOrderTerminal(claimResult) {
     } catch (e) {
         fatalGate('warn', 'bi-shield-exclamation', '读取订单失败',
             '无法读取订单数据：' + String((e && e.message) || e).slice(0, 140) +
-            '。若您是司机，请确认已通过 TMS 登录后再打开本链接。', []);
+            '。本机设备码还没拿到这张订单的读取权限，请点“重新验证”；仍失败请把设备码发给调度处理。', []);
         return;
     }
 
     if (!data) {
+        // 三种情况分开报，避免"设备码没送到"被误报成"订单不存在"
+        let chk = null;
+        try { chk = await driverSelfCheck(orderId); } catch (e) { /* 老库没装自检函数，忽略 */ }
+        if (chk && !chk.deviceCodeSeen) {
+            fatalGate('danger', 'bi-shield-lock', '设备码未送达服务端',
+                '本机设备码没有被数据库请求带上（可能被代理、浏览器扩展或隐私设置拦掉了自定义请求头）。请换一个网络或浏览器重试，仍失败请联系调度。', []);
+            return;
+        }
+        if (chk && !chk.canRead) {
+            fatalGate('warn', 'bi-shield-exclamation', '本机没有该订单的读取权限',
+                '设备绑定记录已写入，但数据库没有放行这张订单。请点“重新验证”；仍失败请联系调度检查设备绑定。', []);
+            return;
+        }
         fatalGate('warn', 'bi-archive', '订单不存在或已归档',
             '该订单可能已经完结归档，或链接里的订单号有误。请联系调度确认。', []);
         return;
     }
 
+    /* 订单确实读到了，才把设备绑定"确认"下来。
+       确认之前这台设备的绑定是可被接管的，所以上面任何一步失败都不会把订单
+       锁死在这台机器上（这正是之前"换什么设备都打不开、还得逐个重置"的根因）。 */
+    let confirmRes;
+    try {
+        confirmRes = await confirmOrderDevice(orderId, DEVICE_CODE);
+    } catch (e) {
+        fatalGate('warn', 'bi-wifi-off', '无法确认设备绑定',
+            '订单已读取，但设备绑定确认失败（网络问题）。请点“重新验证”重试，不会跳过校验。',
+            [['错误信息', String((e && e.message) || e).slice(0, 160)]]);
+        return;
+    }
+    if (confirmRes.status === 'locked') {
+        document.getElementById('loading').style.display = 'none';
+        renderGate('danger', 'bi-lock', '链接已绑定其他设备',
+            '这个链接已经在另一台手机上确认绑定。如需更换手机，请让管理员在「动态监控 → 设备绑定」里重置后再打开。',
+            [
+                { label: '复制设备码', primary: true, onClick: copyDeviceCode },
+                { label: '刷新页面', onClick: () => location.reload() }
+            ],
+            [['绑定时间', TMS.util.dt(confirmRes.boundAt)]]);
+        return;
+    }
+    if (confirmRes.status !== 'ok') {
+        fatalGate('warn', 'bi-exclamation-triangle', '设备校验未完成',
+            '服务端没有确认这台设备的绑定结果，请点“重新验证”。', [],
+            [['返回', confirmRes.status + (confirmRes.message ? ' · ' + confirmRes.message : '')]]);
+        return;
+    }
+
+    lockStatus = 'ok';
     gateEl.classList.remove('show');
     document.getElementById('loading').style.display = 'none';
     const bar = document.getElementById('deviceBar');
@@ -692,6 +737,7 @@ async function startOrderTerminal(claimResult) {
     currentFlow = FLOWS[type] || FLOWS.cross_border;
     render(data, type);
     document.getElementById('app').style.display = 'block';
+    startRefreshLoop();
 
     if (orderUnsub) return;
     orderUnsub = onValue(ref(db, `tms/orders/${orderId}`), (snapshot) => {
@@ -712,6 +758,26 @@ async function startOrderTerminal(claimResult) {
         render(fresh, t);
         document.getElementById('app').style.display = 'block';
     });
+}
+
+/* 免登录的司机端收不到 Realtime 事件（Realtime 的权限判定看不到请求头，
+   只有数据库请求才带 x-device-code），所以这里用轮询兜底：调度改单、
+   换司机时，司机端最迟 30 秒能看到。自己的滑动写入会通过本地通知即时刷新。 */
+let refreshTimer = null;
+function startRefreshLoop() {
+    if (refreshTimer) return;
+    refreshTimer = setInterval(async () => {
+        if (lockStatus !== 'ok' || document.visibilityState !== 'visible') return;
+        try {
+            const snap = await get(ref(db, `tms/orders/${orderId}`));
+            const fresh = snap.val();
+            if (!fresh) return;
+            currentOrderData = fresh;
+            const t = fresh.orderType || 'cross_border';
+            currentFlow = FLOWS[t] || FLOWS.cross_border;
+            render(fresh, t);
+        } catch (e) { /* 网络抖动忽略，下一轮再试 */ }
+    }, 30000);
 }
 
 /* 调试钩子：?__debug=1 可查看本机设备码与锁定状态 */
@@ -1083,8 +1149,9 @@ document.getElementById('submitExpense').onclick = async () => {
     }
 
     try {
-        // 写入到 OA 模块监听的路径
-        await push(ref(db, 'tms/oa/driver_expenses'), payload);
+        // 写入 OA 模块监听的费用申请；免登录司机端走服务端函数，
+        // 状态由服务端固定为 pending，且只能挂在本单上。
+        await submitDriverExpense(orderId, payload);
 
         expAmountEl.value = "";
         fuelLitersEl.value = "";
@@ -1148,17 +1215,15 @@ async function confirmStep() {
 
     try {
         if (target > currentFlow.length) {
-            // 走完最后一步即归档：一次原子写入，避免 set + remove 中途失败导致订单重复/丢失
-            const dSnap = await get(ref(db, TMS.paths.DISPATCH));
-            const payload = TMS.orders.archivePayload({
-                orderId: orderId,
-                order: currentOrderData,
-                updates: updatePayload,
+            // 走完最后一步即归档。免登录司机端只被授权改 status / status_step /
+            // archived_at 这几列，所以这里不再整单回写快照（归档快照本来就落在
+            // 同一张 orders 表，回写只是重复写一遍）。
+            await update(ref(db, `tms/orders/${orderId}`), Object.assign({}, updatePayload, {
                 status: 'Completed',
-                archivedAt: now,
-                dispatchMap: dSnap.exists() ? (dSnap.val() || {}) : {}
-            });
-            await update(ref(db), payload);
+                archivedAt: now
+            }));
+            try { await remove(ref(db, TMS.loc.path(orderId))); } catch (e) { /* 位置清理失败不影响归档 */ }
+            try { await closeDriverDispatch(orderId); } catch (e) { console.warn('[driver] dispatch not updated', e); }
             alert("订单已完结并归档");
         } else {
             await update(ref(db, `tms/orders/${orderId}`), updatePayload);

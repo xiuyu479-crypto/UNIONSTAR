@@ -831,7 +831,8 @@ function orderLockShape(row) {
     deviceCode: row.device_code || '',
     deviceLabel: row.device_label || '',
     boundAt: ms(row.bound_at),
-    lastSeenAt: ms(row.last_seen_at)
+    lastSeenAt: ms(row.last_seen_at),
+    confirmed: row.confirmed === true
   };
 }
 
@@ -879,8 +880,91 @@ export async function claimOrderDevice(orderId, deviceCode, deviceLabel) {
   return {
     status: ['bound', 'ok', 'locked', 'not_found', 'error'].includes(status) ? status : 'error',
     message: payload.message || '',
+    boundAt: ms(payload.bound_at),
+    confirmed: payload.confirmed === true
+  };
+}
+
+/* 订单读取成功后才确认绑定。未确认的锁可以被新设备接管，
+   所以"打开→读取失败"不会再把这个订单永久锁在测试机上。 */
+export async function confirmOrderDevice(orderId, deviceCode) {
+  const order = String(orderId || '').trim();
+  const code = String(deviceCode || '').trim();
+  if (!order || !code) return { status: 'error', message: 'orderId and deviceCode are required' };
+
+  const { data, error } = await supabase.rpc('confirm_order_device', {
+    p_order_id: order,
+    p_device_code: code
+  });
+  if (error) {
+    const err = new Error(error.message || String(error));
+    err.code = error.code || '';
+    err.hint = error.hint || '';
+    err.details = error.details || '';
+    throw err;
+  }
+  const payload = Array.isArray(data) ? data[0] : data;
+  if (!payload || typeof payload !== 'object') return { status: 'error', message: 'empty response' };
+  const status = String(payload.status || '').toLowerCase();
+  return {
+    status: ['ok', 'locked', 'error'].includes(status) ? status : 'error',
+    message: payload.message || '',
     boundAt: ms(payload.bound_at)
   };
+}
+
+/* 排障用自检：确认 x-device-code 是否被服务端收到、当前是否有该单权限。
+   返回 null 表示没装新迁移（函数不存在）。 */
+export async function driverSelfCheck(orderId) {
+  const order = String(orderId || '').trim();
+  const { data, error } = await supabase.rpc('driver_self_check', { p_order_id: order });
+  if (error) return null;
+  const payload = Array.isArray(data) ? data[0] : data;
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    deviceCodeSeen: payload.device_code_seen === true,
+    canRead: payload.can_read === true,
+    canWrite: payload.can_write === true
+  };
+}
+
+/* 完结归档：把本单对应的派车单标记为 completed（走服务端函数，
+   司机端不需要、也拿不到 dispatch_orders 的表级权限）。 */
+export async function closeDriverDispatch(orderId) {
+  const order = String(orderId || '').trim();
+  if (!order) return '';
+  const { data, error } = await supabase.rpc('driver_close_dispatch', { p_order_id: order });
+  if (error) throw new Error(error.message || String(error));
+  const res = Array.isArray(data) ? data[0] : data;
+  if (!res || res.status !== 'ok') throw new Error((res && res.message) || 'close dispatch failed');
+  return String(res.dispatch_id || '') || '';
+}
+
+/* 司机端费用申请：状态固定 pending，金额与订单绑定由服务端校验 */
+export async function submitDriverExpense(orderId, payload) {
+  const order = String(orderId || '').trim();
+  if (!order) throw new Error('orderId is required');
+  const body = Object.assign({}, payload || {});
+  delete body.status;
+  delete body.timestamp;
+  delete body.createdStr;
+
+  const { data, error } = await supabase.rpc('driver_submit_expense', {
+    p_order_id: order,
+    p_payload: body
+  });
+  if (error) {
+    const err = new Error(error.message || String(error));
+    err.code = error.code || '';
+    err.hint = error.hint || '';
+    err.details = error.details || '';
+    throw err;
+  }
+  const res = Array.isArray(data) ? data[0] : data;
+  if (!res || res.status !== 'ok') {
+    throw new Error((res && res.message) || 'expense rejected by server');
+  }
+  return String(res.id || '');
 }
 
 /* ------------------------------------------------------------------ */

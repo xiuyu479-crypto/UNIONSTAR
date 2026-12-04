@@ -7,6 +7,7 @@ import {
   readOrders, readOrder, writeOrder, deleteOrder,
   readOrderLocation, writeOrderLocationPublic, deleteOrderLocation,
   readOrderLocks, readOrderLock, deleteOrderLock, claimOrderDevice,
+  confirmOrderDevice, driverSelfCheck, closeDriverDispatch, submitDriverExpense,
   updateOrderPayments, updateOrderExpenses,
   readFleetLogs, writeFleetLog, deleteFleetLog,
   readParts, writePart, deletePart, readPartQty, writePartQty,
@@ -656,7 +657,7 @@ export function onValue(refObj, callback, options = {}) {
 }
 
 /* 司机端设备绑定：页面直接调用，避免再引一层模块 */
-export { claimOrderDevice };
+export { claimOrderDevice, confirmOrderDevice, driverSelfCheck, closeDriverDispatch, submitDriverExpense };
 
 /* 缺列降级提示：数据库未执行 20261205 迁移时，页面据此提示"新字段暂不落库" */
 export { getSchemaWarnings };

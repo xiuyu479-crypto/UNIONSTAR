@@ -19,18 +19,34 @@ https://github.com/xiuyu479-crypto/UNIONSTAR
 ## 司机端链接设备锁定
 
 - 页面：`report.html?id=<订单号>`（派车单保存后生成链接 / 二维码）
-- 迁移：`supabase/migrations/20261204_driver_lock_attendance_geofence.sql`
+- 迁移：
+  - `supabase/migrations/20261204_driver_lock_attendance_geofence.sql`（设备锁表 + 绑定函数）
+  - `supabase/migrations/20261206_driver_link_anon_access.sql`（**必跑**：司机端免登录的匿名授权）
 - 规则：
   - 司机**第一次**打开链接时，浏览器生成并保存一个设备码（`localStorage` 中的 `tms_device_code_v1`），
-    服务端 `bind_order_device()` 把该订单与设备码原子绑定（先到先得）。
-  - 之后只有同一设备码能打开；其它手机打开会看到「链接已绑定其他设备」，不加载订单、不上报定位。
+    服务端 `bind_order_device()` 先把订单与该设备码**占位**（此时 `confirmed = false`）。
+  - 页面读到订单后调用 `confirm_order_device()` 把占位**确认**下来；此后只有同一设备码能打开，
+    其它手机看到「链接已绑定其他设备」。
+  - **未确认的占位可以被新设备接管**：权限/网络/中途关页导致的失败不会再把订单永久锁死在测试机上。
+    管理员在「动态监控 → 设备绑定」看到的「待确认」就是这种占位。
   - 一个设备一个码；同一台手机的不同订单各自绑定。
   - 设备码不会回传，客户端无法读取别人绑定的设备码，也无法直接改表覆盖绑定。
+- 免登录怎么访问数据库：`assets/js/supabase-client.js` 会在每个请求上带 `x-device-code` 头，
+  Supabase 侧用 `driver_can_read()` / `driver_can_write()` 判定"这一单是否属于本机设备"，
+  只对**这一单**开放读写（`orders` 仅 status / status_step / has_active_issue / archived_at 等列，
+  子表按 order_id 判定）。费用申请走 `driver_submit_expense()`，归档改派车单状态走
+  `driver_close_dispatch()`，`oa_driver_expenses` / `dispatch_orders` 都不开放表级权限。
+- 排障：在浏览器控制台执行
+  `await window.__TMS_SUPABASE__.rpc('driver_self_check', { p_order_id: '订单号' })`
+  应返回 `{device_code_seen: true, can_read: true, can_write: true}`。
+  若 `device_code_seen` 为 false，说明请求头没带上，检查是否有代理/网关吞掉了自定义头。
 - 换机 / 丢手机：管理员在「动态监控 → 订单详情 → 设备绑定」点「重置绑定」，下一次打开链接的设备会重新绑定。
 - 注意：
-  - 请勿在电脑或办公手机上“预览”司机链接，首次打开即会绑定该设备。
+  - 请勿在电脑或办公手机上“预览”司机链接，首次成功打开即会绑定该设备。
   - 清除浏览器数据 / 换浏览器会生成新设备码，需要管理员重置。
   - 不执行上述迁移时，司机端会明确提示「设备绑定服务未就绪」，不会静默放行。
+  - 免登录页面拿不到 Realtime 事件（Realtime 判定看不到请求头），司机端对调度侧改动靠 30 秒轮询兜底，
+    自己滑动产生的状态变更通过本地通知即时刷新。
 
 ## 考勤自定义定位点
 

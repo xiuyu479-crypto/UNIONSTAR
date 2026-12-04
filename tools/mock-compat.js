@@ -148,13 +148,57 @@ export async function claimOrderDevice(orderId, deviceCode, deviceLabel) {
   if (!db.tms.order_locks) db.tms.order_locks = {};
   const locks = db.tms.order_locks;
   if (!locks[orderId]) {
-    locks[orderId] = { orderId: orderId, deviceCode: deviceCode, deviceLabel: deviceLabel || '', boundAt: Date.now(), lastSeenAt: Date.now() };
+    locks[orderId] = { orderId: orderId, deviceCode: deviceCode, deviceLabel: deviceLabel || '', boundAt: Date.now(), lastSeenAt: Date.now(), confirmed: false };
     save(db);
     notify();
-    return { status: 'bound', boundAt: locks[orderId].boundAt };
+    return { status: 'bound', boundAt: locks[orderId].boundAt, confirmed: false };
   }
-  if (locks[orderId].deviceCode === deviceCode) return { status: 'ok', boundAt: locks[orderId].boundAt };
+  if (locks[orderId].deviceCode === deviceCode) {
+    return { status: 'ok', boundAt: locks[orderId].boundAt, confirmed: !!locks[orderId].confirmed };
+  }
+  if (!locks[orderId].confirmed) {
+    locks[orderId] = { orderId: orderId, deviceCode: deviceCode, deviceLabel: deviceLabel || '', boundAt: Date.now(), lastSeenAt: Date.now(), confirmed: false };
+    save(db);
+    notify();
+    return { status: 'bound', boundAt: locks[orderId].boundAt, confirmed: false };
+  }
   return { status: 'locked', boundAt: locks[orderId].boundAt };
+}
+export async function confirmOrderDevice(orderId, deviceCode) {
+  const db = load();
+  const lock = db.tms && db.tms.order_locks && db.tms.order_locks[orderId];
+  if (!lock) return { status: 'error', message: 'lock missing' };
+  if (lock.deviceCode !== deviceCode) return { status: 'locked', boundAt: lock.boundAt };
+  lock.confirmed = true;
+  save(db);
+  return { status: 'ok', boundAt: lock.boundAt };
+}
+export async function driverSelfCheck(orderId) {
+  const db = load();
+  const lock = db.tms && db.tms.order_locks && db.tms.order_locks[orderId];
+  return { deviceCodeSeen: true, canRead: !!lock, canWrite: !!(lock && lock.confirmed) };
+}
+export async function closeDriverDispatch(orderId) {
+  const db = load();
+  const disp = (db.tms && db.tms.dispatch) || {};
+  const hit = Object.keys(disp).find(k => (disp[k] || {}).confirmedOrderId === orderId);
+  if (!hit) return '';
+  if (!disp[hit]) disp[hit] = {};
+  disp[hit].status = 'completed';
+  save(db);
+  notify();
+  return hit;
+}
+export async function submitDriverExpense(orderId, payload) {
+  const db = load();
+  if (!db.tms) db.tms = {};
+  if (!db.tms.oa) db.tms.oa = {};
+  if (!db.tms.oa.driver_expenses) db.tms.oa.driver_expenses = {};
+  const id = 'E' + Math.random().toString(36).slice(2, 9);
+  db.tms.oa.driver_expenses[id] = Object.assign({}, payload, { orderId: orderId, status: 'pending' });
+  save(db);
+  notify();
+  return id;
 }
 `;
 }

@@ -8,7 +8,8 @@
     "test:smoke": "node tools-pages-smoke.js",
     "test:e2e": "node tools-fuel-e2e.js",
     "test:lock": "node tools-lock-geofence-test.js",
-    "test:route": "node tools-order-route-test.js"
+    "test:route": "node tools-order-route-test.js",
+    "test:sql": "node tools-driver-rls-test.js"
   },
   "repository": {
     "type": "git",
@@ -23,5 +24,8 @@
   "homepage": "https://github.com/xiuyu479-crypto/UNIONSTAR#readme",
   "dependencies": {
     "puppeteer-core": "^22.15.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16"
   }
 }

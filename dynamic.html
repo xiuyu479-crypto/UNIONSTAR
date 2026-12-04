@@ -432,6 +432,8 @@ function lockLineHtml(order) {
     '<b>' + escapeHtml(TMS.device.short(lock.deviceCode)) + '</b>' +
     (lock.deviceLabel ? ' · ' + escapeHtml(lock.deviceLabel) : '') +
     '<span class="lock-note">· ' + escapeHtml(TMS.util.dt(lock.boundAt) || '—') + '</span>' +
+    // 待确认 = 这台设备抢到了占位但没成功把订单读出来（未完成绑定，可被别的设备接管）
+    (lock.confirmed ? '' : '<span class="lock-note">· ' + trans('待确认（未成功打开，可被换机接管）', 'pending (never opened — another device may take over)') + '</span>') +
     reset +
     '</div>';
 }

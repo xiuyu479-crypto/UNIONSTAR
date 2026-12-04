@@ -59,7 +59,14 @@ function snap(v) {
 export function initializeApp() { return {}; }
 export function getDatabase() { return {}; }
 export function ref(db, p) { return { path: String(p === undefined ? ((db && db.path) || '') : p) }; }
-export function get(r) { return Promise.resolve(snap(getIn(load(), split(r.path)))); }
+export function get(r) {
+  if (localStorage.getItem('__TMS_FAKE_READ_FAIL__') === '1' && String(r.path || '').indexOf('tms/orders/') === 0) {
+    const e = new Error('permission denied for table orders');
+    e.code = '42501';
+    return Promise.reject(e);
+  }
+  return Promise.resolve(snap(getIn(load(), split(r.path))));
+}
 export function set(r, v) { setIn(r.path, v); return Promise.resolve(); }
 export function update(r, obj) {
   const base = r.path ? r.path + '/' : '';
@@ -107,18 +114,68 @@ export async function claimOrderDevice(orderId, deviceCode, deviceLabel) {
   if (!locks[orderId]) {
     locks[orderId] = {
       orderId: orderId, deviceCode: deviceCode, deviceLabel: deviceLabel || '',
-      boundAt: Date.now(), lastSeenAt: Date.now()
+      boundAt: Date.now(), lastSeenAt: Date.now(), confirmed: false
     };
     save(db);
     notify();
-    return { status: 'bound', boundAt: locks[orderId].boundAt };
+    return { status: 'bound', boundAt: locks[orderId].boundAt, confirmed: false };
   }
   if (locks[orderId].deviceCode === deviceCode) {
     locks[orderId].lastSeenAt = Date.now();
     save(db);
-    return { status: 'ok', boundAt: locks[orderId].boundAt };
+    return { status: 'ok', boundAt: locks[orderId].boundAt, confirmed: !!locks[orderId].confirmed };
+  }
+  // 与服务端一致：未确认的绑定可以被新设备接管
+  if (!locks[orderId].confirmed) {
+    locks[orderId] = {
+      orderId: orderId, deviceCode: deviceCode, deviceLabel: deviceLabel || '',
+      boundAt: Date.now(), lastSeenAt: Date.now(), confirmed: false
+    };
+    save(db);
+    notify();
+    return { status: 'bound', boundAt: locks[orderId].boundAt, confirmed: false };
   }
   return { status: 'locked', boundAt: locks[orderId].boundAt };
+}
+export async function confirmOrderDevice(orderId, deviceCode) {
+  const db = load();
+  const lock = db.tms && db.tms.order_locks && db.tms.order_locks[orderId];
+  if (!lock) return { status: 'error', message: 'lock missing' };
+  if (lock.deviceCode !== deviceCode) return { status: 'locked', boundAt: lock.boundAt };
+  if (localStorage.getItem('__TMS_FAKE_CONFIRM_FAIL__') === '1') {
+    const e = new Error('failed to fetch');
+    throw e;
+  }
+  lock.confirmed = true;
+  save(db);
+  return { status: 'ok', boundAt: lock.boundAt };
+}
+export async function driverSelfCheck(orderId) {
+  const db = load();
+  const lock = db.tms && db.tms.order_locks && db.tms.order_locks[orderId];
+  return { deviceCodeSeen: true, canRead: !!lock, canWrite: !!(lock && lock.confirmed) };
+}
+export async function closeDriverDispatch(orderId) {
+  const db = load();
+  const disp = (db.tms && db.tms.dispatch) || {};
+  const hit = Object.keys(disp).find(k => (disp[k] || {}).confirmedOrderId === orderId);
+  if (!hit) return '';
+  if (!disp[hit]) disp[hit] = {};
+  disp[hit].status = 'completed';
+  save(db);
+  notify();
+  return hit;
+}
+export async function submitDriverExpense(orderId, payload) {
+  const db = load();
+  if (!db.tms) db.tms = {};
+  if (!db.tms.oa) db.tms.oa = {};
+  if (!db.tms.oa.driver_expenses) db.tms.oa.driver_expenses = {};
+  const id = 'E' + Math.random().toString(36).slice(2, 9);
+  db.tms.oa.driver_expenses[id] = Object.assign({}, payload, { orderId: orderId, status: 'pending' });
+  save(db);
+  notify();
+  return id;
 }
 `;
 
@@ -447,6 +504,44 @@ function eq(actual, expected, msg) {
         const dbC = await dbOf(pageC);
         assert(!(dbC.tms.order_locks && dbC.tms.order_locks.ORD2), '未就绪时不会写入半成品绑定');
         await ctxC.close();
+
+        /* ============================================================== */
+        console.log('\n[A5] 回归：读取订单失败不能把订单永久锁死在某台设备上');
+        const ctxE = typeof browser.createBrowserContext === 'function'
+            ? await browser.createBrowserContext()
+            : await browser.createIncognitoBrowserContext();
+        const pageE = await newPage(ctxE);
+        const codeReadFail = 'DV-' + 'C'.repeat(32);
+        const codeNext = 'DV-' + 'D'.repeat(32);
+        // 先用一个不存在的订单号把种子数据写进 localStorage（不产生绑定）
+        await goto(pageE, 'report.html?id=MISSING', { role: 'driver', seed, device: codeReadFail });
+        await pageE.waitForFunction(
+            () => document.getElementById('gate').classList.contains('show'), { timeout: 15000 });
+        // 打开真实订单，但让"读取订单"失败（模拟 RLS / 网络拒绝）
+        await pageE.evaluate(() => localStorage.setItem('__TMS_FAKE_READ_FAIL__', '1'));
+        await goto(pageE, 'report.html?id=ORD2', { role: 'driver' });
+        await pageE.waitForFunction(
+            () => document.getElementById('gate').classList.contains('show') &&
+                /读取订单失败/.test(document.getElementById('gateTitle').textContent), { timeout: 15000 });
+        assert(true, '读取失败时给出明确错误');
+
+        db = await dbOf(pageE);
+        const failLock = db.tms.order_locks && db.tms.order_locks.ORD2;
+        eq(failLock && failLock.deviceCode, codeReadFail, '失败时写入的是待确认占位');
+        eq(failLock && failLock.confirmed, false, '读取失败时绑定保持未确认');
+
+        // 换一台设备（新设备码）打开同一张订单：未确认的占位应可被接管
+        await pageE.evaluate(c => {
+            localStorage.removeItem('__TMS_FAKE_READ_FAIL__');
+            localStorage.setItem('tms_device_code_v1', c);
+        }, codeNext);
+        await goto(pageE, 'report.html?id=ORD2', { role: 'driver' });
+        await pageE.waitForSelector('#app', { visible: true, timeout: 15000 });
+        db = await dbOf(pageE);
+        eq(db.tms.order_locks.ORD2.deviceCode, codeNext, '未确认的占位可以被新设备接管');
+        eq(db.tms.order_locks.ORD2.confirmed, true, '真正打开成功后绑定被确认');
+        await pageE.screenshot({ path: path.join(OUT, 'driver-lock-recovered.png'), fullPage: true });
+        await ctxE.close();
 
         /* ============================================================== */
         console.log('\n[B1] 考勤管理员：新增定位点 / 读取坐标 / 保存');
