@@ -962,7 +962,8 @@
         }
         await checkBinding();
         if (IS_MANAGER) {
-            switchView('today');
+            // 用户可能在初始化完成前就点了「管理」，不要把它强制切回「今日」
+            if (!document.body.getAttribute('data-view')) switchView('today');
         } else if (currentUser) {
             await loadScheduleForEmployee(currentUser.eid);
             subscribeMySchedule(currentUser.eid);
